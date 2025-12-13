@@ -16,6 +16,7 @@
     })();
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='music.js') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -42,6 +43,28 @@
     {% endwith %}
 
     {% block content %}{% endblock %}
+  </div>
+
+  <!-- Global background music player -->
+  <div class="musicbar" id="musicBar">
+    <div class="musicbar-inner">
+      <button type="button" class="music-btn" id="musicPrev" title="Предыдущий">⟨⟨</button>
+      <button type="button" class="music-btn" id="musicPlay" title="Play/Pause">▶</button>
+      <button type="button" class="music-btn" id="musicNext" title="Следующий">⟩⟩</button>
+      <button type="button" class="music-btn" id="musicLoop" title="Зациклить трек">⟲</button>
+      <div class="music-meta">
+        <div class="music-title" id="musicTitle">Музыка: —</div>
+        <div class="music-sub">
+          <span id="musicTime">0:00</span> / <span id="musicDur">0:00</span>
+          <span class="sep">·</span>
+          <span id="musicSub">Папка: <code>music/</code></span>
+        </div>
+        <input class="music-progress" id="musicProgress" type="range" min="0" max="1000" step="1" value="0" title="Перемотка">
+      </div>
+      <select class="music-select" id="musicSelect" title="Выбор трека"></select>
+      <input class="music-vol" id="musicVol" type="range" min="0" max="1" step="0.01" value="0.25" title="Громкость музыки">
+    </div>
+    <audio id="bgm" preload="metadata"></audio>
   </div>
 
   <script>

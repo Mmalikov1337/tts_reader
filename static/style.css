@@ -161,4 +161,57 @@ html[data-theme="dark"] .preview { border-color: var(--border); background: rgba
 /* Make audio controls blend better in dark mode */
 audio { filter: saturate(0.95); }
 
+/* Global music bar */
+.musicbar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  pointer-events: none;
+}
+.musicbar-inner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow), var(--shadow-2);
+}
+.music-btn {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--btn-muted-bg);
+  color: var(--btn-muted-fg);
+  border: 1px solid var(--border);
+  font-weight: 900;
+  min-width: 44px;
+}
+.music-btn.active {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.30);
+}
+.music-meta { flex: 1; min-width: 0; }
+.music-title { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-sub { font-size: 12px; color: var(--muted); }
+.music-progress {
+  margin-top: 6px;
+  width: 100%;
+}
+.music-select {
+  width: 220px;
+  max-width: 40vw;
+}
+.music-vol { width: 140px; }
+
+@media (max-width: 720px) {
+  .music-select { width: 140px; }
+  .music-vol { width: 90px; }
+  #musicSub { display: none; }
+}
+
 

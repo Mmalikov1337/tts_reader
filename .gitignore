@@ -24,6 +24,10 @@ books/
 *.fb2
 *.pdf
 
+# Background music tracks (keep folder via music/.gitkeep)
+music/*
+!music/.gitkeep
+
 # Jupyter
 .ipynb_checkpoints/
 

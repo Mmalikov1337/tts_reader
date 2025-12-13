@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Union
 
-from flask import Flask, Response, flash, redirect, render_template, request, send_file, url_for
+from flask import Flask, Response, flash, redirect, render_template, request, send_file, send_from_directory, url_for
 
 import torch
 
@@ -121,6 +121,11 @@ def create_app(args: argparse.Namespace) -> Flask:
     # Audiobook storage
     books_dir = Path("books")
     books_dir.mkdir(parents=True, exist_ok=True)
+
+    # Background music storage (served from ./music)
+    music_dir = Path("music")
+    music_dir.mkdir(parents=True, exist_ok=True)
+    allowed_music_ext = {".mp3", ".wav", ".ogg", ".m4a", ".flac"}
 
     def _book_dir(book_id: str) -> Path:
         d = books_dir / book_id
@@ -340,6 +345,34 @@ def create_app(args: argparse.Namespace) -> Flask:
             default_text="Привет мир",
             output_url=None,
         )
+
+    @app.get("/music/tracks")
+    def music_tracks():
+        tracks = []
+        for p in sorted(music_dir.iterdir()):
+            if not p.is_file():
+                continue
+            if p.suffix.lower() not in allowed_music_ext:
+                continue
+            tracks.append(
+                {
+                    "name": p.stem,
+                    "filename": p.name,
+                    "url": url_for("music_file", filename=p.name, _external=False),
+                }
+            )
+        return Response(json.dumps({"tracks": tracks}, ensure_ascii=False), mimetype="application/json")
+
+    @app.get("/music/file/<path:filename>")
+    def music_file(filename: str):
+        # Prevent path traversal and only serve allowed formats.
+        name = Path(filename).name
+        if Path(name).suffix.lower() not in allowed_music_ext:
+            return Response("Not found", status=404)
+        if not (music_dir / name).exists():
+            return Response("Not found", status=404)
+        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        return send_from_directory(music_dir, name, mimetype=mime, as_attachment=False, download_name=name)
 
     @app.get("/audiobooks")
     def audiobooks():
