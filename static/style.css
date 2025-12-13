@@ -49,12 +49,13 @@ html[data-theme="dark"] {
           linear-gradient(180deg, #0b1020 0%, #0b1020 100%);
 }
 
-html, body { height: 100%; }
+/* html, body { height: 100%; } */
 body {
   font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
   margin: 24px;
   color: var(--fg);
   background: var(--grad);
+  min-height: 100vh;
 }
 
 .wrap { max-width: 980px; margin: 0 auto; }
