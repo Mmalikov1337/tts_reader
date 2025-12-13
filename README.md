@@ -1,0 +1,61 @@
+### Silero TTS (офлайн, локально) — CLI
+
+Небольшое консольное приложение для синтеза речи **без облачных API** на базе **официальных Silero TTS** моделей из `snakers4/silero-models` (PyTorch).
+
+### Требования
+
+- Python 3.9+
+- Установленный PyTorch
+
+### Установка
+
+```bash
+pip install -r requirements.txt
+```
+
+На Windows установка PyTorch может требовать команды с сайта PyTorch (CPU/CUDA сборки).
+
+Примечание: для **последних** RU-моделей Silero (линейка `v5_*`) требуются дополнительные зависимости `numpy` и `scipy` — они уже включены в `requirements.txt`.
+
+### Запуск
+
+- **Из строки**:
+
+```bash
+python tts.py --text "Привет мир" --voice aidar --out output.wav
+```
+
+- **Из файла**:
+
+```bash
+python tts.py --text-file input.txt --voice kseniya --speed 1.1 --sample-rate 48000 --out out.wav
+```
+
+- **Список доступных голосов**:
+
+```bash
+python tts.py --list-voices
+```
+
+### Параметры
+
+- `--voice`: голос (speaker), например `aidar`, `kseniya` (посмотрите через `--list-voices`)
+- `--speed`: скорость речи (если поддерживается версией Silero модели)
+- `--sample-rate`: частота дискретизации WAV (обычно `24000` или `48000`)
+- `--text` / `--text-file`: источник текста
+- `--out`: путь к выходному WAV
+
+### Офлайн-режим
+
+Синтез идёт **полностью локально** (без облачных запросов).
+
+Важно: **вес модели скачивается один раз** и сохраняется в кеш (`TORCH_HOME` / стандартный кеш PyTorch). После этого можно работать **полностью офлайн**.
+
+Если `torch.hub` не может скачать репозиторий (например, из-за ошибок сети), используйте локальный клон `snakers4/silero-models`:
+
+```bash
+git clone https://github.com/snakers4/silero-models
+python tts.py --repo-dir ./silero-models --list-voices
+```
+
+

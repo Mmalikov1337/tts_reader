@@ -1,0 +1,5 @@
+usage: tts.py [-h] [--text TEXT | --text-file TEXT_FILE] [--out OUT]
+              [--voice VOICE] [--speed SPEED] [--sample-rate SAMPLE_RATE]
+              [--language LANGUAGE] [--device DEVICE] [--repo-dir REPO_DIR]
+              [--list-voices] [--encoding ENCODING]
+tts.py: error: unrecognized arguments: Привет мир\ --voice aidar --out output.wav 
