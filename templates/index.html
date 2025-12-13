@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <p class="muted">Модель: <b>{{ model_id }}</b> • device: <b>{{ device }}</b> • репозиторий: <b>{{ repo_desc }}</b></p>
+
+  <div class="card">
+    <form action="{{ url_for('synthesize') }}" method="post" enctype="multipart/form-data">
+      <label>Текст (или загрузите .txt ниже)</label>
+      <textarea name="text" placeholder="Введите текст на русском...">{{ default_text }}</textarea>
+
+      <div class="hr"></div>
+
+      <div class="row">
+        <div>
+          <label>Голос</label>
+          <select name="voice">
+            {% for v in voices %}
+              <option value="{{ v }}" {% if v == default_voice %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Скорость</label>
+          <input type="number" name="speed" step="0.05" value="{{ default_speed }}">
+          <div class="small">Если модель не поддерживает speed, параметр будет проигнорирован.</div>
+        </div>
+        <div>
+          <label>Sample rate</label>
+          <select name="sample_rate">
+            {% for sr in sample_rates %}
+              <option value="{{ sr }}" {% if sr == default_sr %}selected{% endif %}>{{ sr }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 12px;">
+        <div>
+          <label>Устройство</label>
+          <select name="device">
+            {% for d in devices %}
+              <option value="{{ d }}" {% if d == default_device %}selected{% endif %}>{{ d }}</option>
+            {% endfor %}
+          </select>
+          <div class="small">Для GPU используйте <b>cuda</b> (если доступно).</div>
+        </div>
+        <div style="grid-column: span 2;">
+          <label>Имя выходного файла</label>
+          <input type="text" name="out_name" value="{{ default_out_name }}" placeholder="например: my_voice.wav">
+          <div class="small">Файл будет сохранён в папку <code>web_outputs/</code>.</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div>
+          <label>Загрузка .txt (опционально)</label>
+          <input class="file" type="file" name="text_file" accept=".txt,text/plain">
+        </div>
+        <div style="flex:1"></div>
+        <button type="submit">Синтез</button>
+        <button class="secondary" type="button" onclick="window.location='{{ url_for('index') }}'">Сброс</button>
+      </div>
+    </form>
+
+    {% if output_url %}
+      <div class="out">
+        <div class="small">Результат:</div>
+        <audio controls src="{{ output_url }}" style="width: 100%; margin-top: 8px;"></audio>
+        <div style="margin-top: 8px;">
+          <a href="{{ output_url }}">Скачать WAV</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
+
+

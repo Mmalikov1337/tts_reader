@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+  <script defer src="{{ url_for('static', filename='book.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+  <h1 class="h1">{{ book.title }}</h1>
+  <p class="muted">разделов: <b>{{ book.sections }}</b> • chunks: <b>{{ book.chunks }}</b></p>
+
+  <div class="card"
+       id="bookRoot"
+       data-book-id="{{ book.id }}"
+       data-max-chunk="{{ book.chunks - 1 }}"
+       data-default-device="{{ default_device }}">
+
+    <div class="row">
+      <div style="grid-column: span 2;">
+        <label>Раздел (глава/страница)</label>
+        <select id="section"></select>
+        <div class="small">Для PDF раздел = страница. Для EPUB/FB2 разделы соответствуют главам/секциям.</div>
+      </div>
+      <div>
+        <label>Поиск по тексту</label>
+        <input type="text" id="q" placeholder="например: заводскую пыль">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Стартовая позиция (кусок)</label>
+        <input type="number" id="startChunk" min="0" max="{{ book.chunks - 1 }}" value="0">
+        <div class="small">Перемотка = клик по абзацу в тексте, или номер куска.</div>
+      </div>
+      <div>
+        <label>Голос</label>
+        <select id="voice">
+          {% for v in voices %}
+            <option value="{{ v }}">{{ v }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Устройство</label>
+        <select id="device">
+          {% for d in devices %}
+            <option value="{{ d }}" {% if d == default_device %}selected{% endif %}>{{ d }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top: 12px;">
+      <div>
+        <label>Скорость</label>
+        <input type="number" id="speed" step="0.05" value="1.00">
+      </div>
+      <div>
+        <label>Sample rate</label>
+        <select id="sr">
+          {% for sr in sample_rates %}
+            <option value="{{ sr }}" {% if sr == 48000 %}selected{% endif %}>{{ sr }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Громкость</label>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="1">
+        <div class="small">Управляется прямо в браузере.</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" onclick="BookUI.startPlay()">▶ Слушать</button>
+      <button type="button" class="secondary" onclick="BookUI.stopPlay()">■ Стоп</button>
+      <button type="button" class="secondary" onclick="BookUI.doSearch()">Найти</button>
+    </div>
+
+    <audio id="player" controls style="width: 100%; margin-top: 10px;"></audio>
+    <div class="progress" id="status"></div>
+
+    <div class="small" style="margin-top: 10px;">Текст (клик по абзацу = перемотка/старт с него; активный абзац подсвечен):</div>
+    <div class="textwrap" id="textwrap"></div>
+    <div class="preview" id="results" style="display:none;"></div>
+  </div>
+{% endblock %}
+
+

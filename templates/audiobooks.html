@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1 class="h1">Аудиокниги</h1>
+
+  <div class="card">
+    <form action="{{ url_for('audiobooks_upload') }}" method="post" enctype="multipart/form-data">
+      <label>Загрузить книгу (epub / fb2 / pdf)</label>
+      <input type="file" name="book_file" accept=".epub,.fb2,.pdf,application/pdf" required>
+      <div class="actions">
+        <button type="submit">Загрузить</button>
+        <button class="secondary" type="button" onclick="window.location='{{ url_for('audiobooks') }}'">Обновить</button>
+      </div>
+      <div class="small" style="margin-top: 8px;">
+        Озвучка идёт по кускам: можно выбрать позицию (текст кликабельный) и слушать дальше “в реальном времени”.
+      </div>
+    </form>
+
+    <div class="list">
+      <div class="small">Книги:</div>
+      {% if books %}
+        {% for b in books %}
+          <div class="book">
+            <div>
+              <div><b>{{ b.title }}</b></div>
+              <div class="small">{{ b.filename }} • chunks: {{ b.chunks }} • {{ b.created_at }}</div>
+            </div>
+            <div class="book-actions">
+              <a href="{{ url_for('audiobook_view', book_id=b.id) }}">Открыть</a>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="small">Пока пусто.</div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
+
+
