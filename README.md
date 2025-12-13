@@ -37,11 +37,24 @@ python tts.py --text-file input.txt --voice kseniya --speed 1.1 --sample-rate 48
 python tts.py --list-voices
 ```
 
+### Веб-интерфейс (локально)
+
+Запуск:
+
+```bash
+python web.py
+```
+
+Откройте в браузере: `http://127.0.0.1:5000`
+
+В веб-форме можно выбрать **голос**, **скорость**, **sample rate**, **device (cpu/cuda)** и **имя выходного WAV**.
+
 ### Параметры
 
 - `--voice`: голос (speaker), например `aidar`, `kseniya` (посмотрите через `--list-voices`)
 - `--speed`: скорость речи (если поддерживается версией Silero модели)
 - `--sample-rate`: частота дискретизации WAV (обычно `24000` или `48000`)
+- `--log-dir`: папка для логов запуска (stdout/stderr), по умолчанию `./logs`
 - `--text` / `--text-file`: источник текста
 - `--out`: путь к выходному WAV
 

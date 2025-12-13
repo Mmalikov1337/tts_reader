@@ -11,6 +11,9 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import datetime as _dt
+import io
 import sys
 import wave
 from pathlib import Path
@@ -22,6 +25,33 @@ import warnings
 warnings.filterwarnings("ignore", message=r"Failed to initialize NumPy:.*", category=UserWarning)
 
 import torch
+
+
+class _TeeTextIO(io.TextIOBase):
+    """
+    A minimal tee stream that writes to multiple text streams.
+    Used to mirror stdout/stderr into a log file while keeping console output.
+    """
+
+    def __init__(self, *streams: io.TextIOBase):
+        self._streams = [s for s in streams if s is not None]
+
+    def write(self, s: str) -> int:
+        n = 0
+        for st in self._streams:
+            try:
+                n = st.write(s)
+            except Exception:
+                # Best-effort logging; do not crash synthesis because logging failed.
+                pass
+        return n
+
+    def flush(self) -> None:
+        for st in self._streams:
+            try:
+                st.flush()
+            except Exception:
+                pass
 
 
 def _torch_hub_load(**kwargs):
@@ -140,8 +170,22 @@ def _supports_speed(apply_tts_fn) -> bool:
 
 def _list_voices(model: torch.nn.Module) -> Iterable[str]:
     voices = getattr(model, "speakers", None)
-    if isinstance(voices, (list, tuple)):
+    if voices is None:
+        return []
+    if isinstance(voices, str):
+        return [voices]
+    if isinstance(voices, (list, tuple, set)):
         return [str(v) for v in voices]
+    # Some models may expose speakers as another iterable type (e.g. torchscript attribute)
+    try:
+        return [str(v) for v in list(voices)]
+    except Exception:
+        return []
+
+
+def _default_voices(language: str) -> list[str]:
+    if language == "ru":
+        return ["aidar", "baya", "kseniya", "xenia", "eugene", "random"]
     return []
 
 
@@ -171,6 +215,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
             "If omitted and ./silero-models exists, it will be used automatically."
         ),
     )
+    p.add_argument(
+        "--log-dir",
+        type=str,
+        default="logs",
+        help="Directory to store run logs (stdout/stderr). Default: ./logs",
+    )
     p.add_argument("--list-voices", action="store_true", help="Print available voices and exit.")
     p.add_argument(
         "--encoding",
@@ -181,9 +231,31 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return p
 
 
+@contextlib.contextmanager
+def _redirect_console_to_log(log_path: Path):
+    """
+    Redirects stdout/stderr to both console and a UTF-8 log file.
+    """
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("w", encoding="utf-8", errors="replace") as f:
+        tee_out = _TeeTextIO(sys.__stdout__, f)
+        tee_err = _TeeTextIO(sys.__stderr__, f)
+        with contextlib.redirect_stdout(tee_out), contextlib.redirect_stderr(tee_err):
+            yield
+
+
 def main(argv: Optional[Iterable[str]] = None) -> int:
     args = _build_arg_parser().parse_args(list(argv) if argv is not None else None)
 
+    ts = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    log_dir = Path(args.log_dir) if args.log_dir else Path("logs")
+    log_path = log_dir / f"tts_{ts}.log"
+
+    with _redirect_console_to_log(log_path):
+        return _main_inner(args, log_path)
+
+
+def _main_inner(args, log_path: Path) -> int:
     repo_or_dir: Union[str, Path] = "snakers4/silero-models"
     if args.repo_dir:
         repo_or_dir = Path(args.repo_dir)
@@ -214,6 +286,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 print(f"  - {v}")
         else:
             print("No voices list found on model (unexpected).")
+        print(f"Log saved to: {log_path}")
         return 0
 
     if not args.text and not args.text_file:
@@ -256,6 +329,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     _write_wav_int16(out_path, audio, sample_rate=int(args.sample_rate))
 
     print(f"OK: wrote {out_path} (voice={args.voice}, sr={args.sample_rate}, model={model_id})")
+    print(f"Log saved to: {log_path}")
     return 0
 
 

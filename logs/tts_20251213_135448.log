@@ -1,0 +1,4 @@
+C:\Users\Admin\AppData\Local\Programs\Python\Python314\Lib\site-packages\torch\package\package_importer.py:257: UserWarning: TypedStorage is deprecated. It will be removed in the future and UntypedStorage will be the only storage class. This should only matter to you if you are using storages directly.  To access UntypedStorage directly, use tensor.untyped_storage() instead of tensor.storage()
+  dtype = storage_type.dtype
+OK: wrote output.wav (voice=aidar, sr=48000, model=v5_ru)
+Log saved to: logs\tts_20251213_135448.log
