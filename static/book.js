@@ -6,6 +6,7 @@ function qs(id) { return document.getElementById(id); }
 const root = document.getElementById('bookRoot');
 const BOOK_ID = root?.dataset.bookId;
 const MAX_CHUNK = parseInt(root?.dataset.maxChunk || "0", 10);
+const STATE_KEY = BOOK_ID ? `book_state_${BOOK_ID}` : null;
 
 const player = qs('player');
 const statusEl = qs('status');
@@ -18,6 +19,26 @@ let playing = false;
 let prefetched = new Map(); // key -> blobUrl
 let sections = []; // {idx,title,start_chunk,end_chunk}
 let activeChunkEl = null;
+
+function loadState() {
+  if (!STATE_KEY) return null;
+  try {
+    const raw = localStorage.getItem(STATE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveState(patch) {
+  if (!STATE_KEY) return;
+  try {
+    const cur = loadState() || {};
+    const next = Object.assign({}, cur, patch, { updated_at: Date.now() });
+    localStorage.setItem(STATE_KEY, JSON.stringify(next));
+  } catch (e) {}
+}
 
 function params() {
   return new URLSearchParams({
@@ -78,6 +99,7 @@ function setActiveChunk(chunk) {
   if (rect.top < wrapRect.top + 40 || rect.bottom > wrapRect.bottom - 40) {
     activeChunkEl.scrollIntoView({behavior:'smooth', block:'center'});
   }
+  saveState({ chunk });
 }
 
 async function loadSectionText(secIdx, highlightChunk=null) {
@@ -121,9 +143,22 @@ sectionEl?.addEventListener('change', async () => {
   qs('startChunk').value = start;
   const s = sections.find(x => x.start_chunk === start) || findSectionByChunk(start);
   if (s) await loadSectionText(s.idx, start);
+  saveState({ chunk: start });
 });
 
-// Volume is controlled by the browser's native audio controls.
+// Persist settings changes too (so reload restores your last choices).
+['voice', 'speed', 'sr', 'device'].forEach((id) => {
+  const el = qs(id);
+  if (!el) return;
+  el.addEventListener('change', () => {
+    saveState({
+      voice: qs('voice')?.value,
+      speed: qs('speed')?.value,
+      sample_rate: qs('sr')?.value,
+      device: qs('device')?.value,
+    });
+  });
+});
 
 async function playChunk(chunk) {
   const blobUrl = await fetchChunkWav(chunk);
@@ -132,6 +167,13 @@ async function playChunk(chunk) {
   statusEl.textContent = `Играю кусок ${chunk} / ${MAX_CHUNK}`;
   setActiveChunk(chunk);
   prefetchNext(chunk);
+  saveState({
+    chunk,
+    voice: qs('voice')?.value,
+    speed: qs('speed')?.value,
+    sample_rate: qs('sr')?.value,
+    device: qs('device')?.value,
+  });
 }
 
 async function startPlay() {
@@ -145,6 +187,7 @@ function stopPlay() {
   playing = false;
   player.pause();
   statusEl.textContent = "Остановлено";
+  saveState({ chunk: parseInt(qs('startChunk').value || "0", 10) });
 }
 
 player.addEventListener('ended', async () => {
@@ -203,17 +246,32 @@ async function doSearch() {
 async function init() {
   if (!BOOK_ID) return;
   await loadSections();
-  const start = parseInt(sectionEl.value || "0", 10) || 0;
-  const s = sections.find(x => x.start_chunk === start) || findSectionByChunk(start) || sections[0];
+  const st = loadState() || {};
+
+  // Restore settings
+  if (st.voice) qs('voice').value = st.voice;
+  if (st.speed) qs('speed').value = st.speed;
+  if (st.sample_rate) qs('sr').value = String(st.sample_rate);
+  if (st.device) qs('device').value = st.device;
+
+  const savedChunk = Math.max(0, Math.min(MAX_CHUNK, parseInt(st.chunk ?? "0", 10) || 0));
+  const s = findSectionByChunk(savedChunk) || sections[0];
   if (s) {
     sectionEl.value = String(s.start_chunk);
-    qs('startChunk').value = s.start_chunk;
-    await loadSectionText(s.idx, s.start_chunk);
+    qs('startChunk').value = savedChunk;
+    await loadSectionText(s.idx, savedChunk);
+    setActiveChunk(savedChunk);
   }
 }
 
 init();
 
 window.BookUI = { startPlay, stopPlay, doSearch };
+
+window.addEventListener('beforeunload', () => {
+  try {
+    saveState({ chunk: parseInt(qs('startChunk').value || "0", 10) });
+  } catch (e) {}
+});
 
 

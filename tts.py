@@ -187,7 +187,8 @@ def _list_voices(model: torch.nn.Module) -> Iterable[str]:
 
 def _default_voices(language: str) -> list[str]:
     if language == "ru":
-        return ["aidar", "baya", "kseniya", "xenia", "eugene", "random"]
+        # Prefer eugene as default (requested)
+        return ["eugene", "baya", "aidar", "kseniya", "xenia", "random"]
     return []
 
 
@@ -198,7 +199,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     src.add_argument("--text-file", type=str, help="Path to .txt file with text.")
 
     p.add_argument("--out", type=str, default="output.wav", help="Output WAV path.")
-    p.add_argument("--voice", type=str, default="aidar", help="Voice name (speaker).")
+    p.add_argument("--voice", type=str, default="eugene", help="Voice name (speaker).")
     p.add_argument("--speed", type=float, default=1.0, help="Speech speed (1.0 = normal).")
     p.add_argument(
         "--sample-rate",

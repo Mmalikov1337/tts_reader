@@ -79,6 +79,9 @@ def _voices_for(model, language: str) -> list[str]:
         if v not in seen:
             out.append(v)
             seen.add(v)
+    # Prefer eugene as default (requested)
+    if "eugene" in out:
+        out = ["eugene"] + [v for v in out if v != "eugene"]
     return out
 
 
