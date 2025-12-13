@@ -28,7 +28,13 @@ import yaml
 
 # Optional parsers (installed via requirements.txt)
 from bs4 import BeautifulSoup  # type: ignore
-from ebooklib import epub  # type: ignore
+try:
+    # EbookLib versions differ: ITEM_DOCUMENT may live in ebooklib (top-level), not in ebooklib.epub.
+    from ebooklib import ITEM_DOCUMENT, epub  # type: ignore
+except Exception:  # pragma: no cover
+    from ebooklib import epub  # type: ignore
+
+    ITEM_DOCUMENT = getattr(epub, "ITEM_DOCUMENT", None)  # type: ignore
 from pypdf import PdfReader  # type: ignore
 
 
@@ -96,7 +102,11 @@ def create_app(args: argparse.Namespace) -> Flask:
     models_yml = yaml.safe_load(models_yml_path.read_text(encoding="utf-8"))
     lang_models = (models_yml.get("tts_models", {}).get(args.language, {}) or {})
     available_models = sorted(lang_models.keys())
-    default_model = "v5_ru" if "v5_ru" in available_models else (available_models[0] if available_models else "")
+    default_model = (
+        "v5_1_ru"
+        if "v5_1_ru" in available_models
+        else ("v5_ru" if "v5_ru" in available_models else (available_models[0] if available_models else ""))
+    )
 
     # Map model key -> download url (package/jit) and expected cached filename
     model_url: dict[str, str] = {}
@@ -236,7 +246,7 @@ def create_app(args: argparse.Namespace) -> Flask:
         sections: list[dict] = []
         idx = 0
         for item in book.get_items():
-            if item.get_type() == epub.ITEM_DOCUMENT:
+            if ITEM_DOCUMENT is not None and item.get_type() == ITEM_DOCUMENT:
                 soup = BeautifulSoup(item.get_content(), "html.parser")
                 # Heuristic: pick first heading/title.
                 title = ""
@@ -465,7 +475,19 @@ def create_app(args: argparse.Namespace) -> Flask:
             if not sections_out:
                 raise RuntimeError("Empty book text after extraction.")
         except Exception as e:
-            flash(f"Не удалось разобрать книгу: {e}", "err")
+            # Add a tiny bit of diagnostics: EbookLib versions differ in where ITEM_DOCUMENT is defined.
+            try:
+                import sys as _sys
+                import ebooklib as _ebooklib  # type: ignore
+
+                diag = (
+                    f" (sys.prefix={_sys.prefix}; "
+                    f"ebooklib.ITEM_DOCUMENT={hasattr(_ebooklib, 'ITEM_DOCUMENT')}; "
+                    f"ebooklib.epub.ITEM_DOCUMENT={hasattr(epub, 'ITEM_DOCUMENT')})"
+                )
+            except Exception:
+                diag = ""
+            flash(f"Не удалось разобрать книгу: {e}{diag}", "err")
             return redirect(url_for("audiobooks"))
 
         title = Path(orig_name).stem

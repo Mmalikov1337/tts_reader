@@ -144,7 +144,8 @@ def _load_silero_tts(
         candidates = [speaker]
     else:
         candidates = (prefer_speakers or []) + {
-            "ru": ["v5_ru", "v5_1_ru", "v4_ru", "v3_1_ru", "ru_v3"],
+            # Prefer v5_1_ru by default (requested)
+            "ru": ["v5_1_ru", "v5_ru", "v4_ru", "v3_1_ru", "ru_v3"],
         }.get(language, [])
 
     last_err: Optional[BaseException] = None
@@ -274,8 +275,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--model",
         type=str,
-        default="",
-        help="Silero speaker model key (e.g. v5_ru, v5_1_ru, v4_ru). Empty = auto (latest).",
+        default="v5_1_ru",
+        help="Silero speaker model key (e.g. v5_1_ru, v5_ru, v4_ru).",
     )
     p.add_argument("--speed", type=float, default=1.0, help="Speech speed (1.0 = normal).")
     p.add_argument(
