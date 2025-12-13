@@ -10,12 +10,14 @@
   const btnPrev = document.getElementById('musicPrev');
   const btnNext = document.getElementById('musicNext');
   const btnLoop = document.getElementById('musicLoop');
+  const btnMore = document.getElementById('musicMoreToggle');
+  const more = document.getElementById('musicMore');
   const vol = document.getElementById('musicVol');
   const prog = document.getElementById('musicProgress');
   const timeEl = document.getElementById('musicTime');
   const durEl = document.getElementById('musicDur');
 
-  if (!audio || !sel || !titleEl || !btnPlay || !btnPrev || !btnNext || !btnLoop || !vol || !prog || !timeEl || !durEl) return;
+  if (!audio || !sel || !titleEl || !btnPlay || !btnPrev || !btnNext || !btnLoop || !btnMore || !more || !vol || !prog || !timeEl || !durEl) return;
 
   const STATE_KEY = 'bgm_state_v1';
   let tracks = [];
@@ -59,6 +61,12 @@
 
   function setLoopUI() {
     btnLoop.classList.toggle('active', loopOne);
+  }
+
+  function setMoreOpen(open) {
+    more.classList.toggle('open', !!open);
+    btnMore.classList.toggle('active', !!open);
+    saveState({ expanded: !!open });
   }
 
   function setTrackByIndex(idx, autoplay) {
@@ -116,6 +124,7 @@
     loopOne = !!st.loop_one;
     audio.loop = loopOne;
     setLoopUI();
+    setMoreOpen(!!st.expanded);
     if (typeof st.t === 'number' && st.t > 0) {
       restoring = true;
       audio.addEventListener('loadedmetadata', () => {
@@ -146,6 +155,7 @@
     setLoopUI();
     saveState({ loop_one: loopOne });
   });
+  btnMore.addEventListener('click', () => setMoreOpen(!more.classList.contains('open')));
   sel.addEventListener('change', () => setTrackByIndex(parseInt(sel.value, 10), true));
 
   vol.addEventListener('input', () => {

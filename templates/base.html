@@ -48,21 +48,28 @@
   <!-- Global background music player -->
   <div class="musicbar" id="musicBar">
     <div class="musicbar-inner">
-      <button type="button" class="music-btn" id="musicPrev" title="Предыдущий">⟨⟨</button>
-      <button type="button" class="music-btn" id="musicPlay" title="Play/Pause">▶</button>
-      <button type="button" class="music-btn" id="musicNext" title="Следующий">⟩⟩</button>
-      <button type="button" class="music-btn" id="musicLoop" title="Зациклить трек">⟲</button>
-      <div class="music-meta">
+      <button type="button" class="music-btn" id="musicMoreToggle" title="Развернуть/свернуть">⋯</button>
+      <div class="music-mini">
         <div class="music-title" id="musicTitle">Музыка: —</div>
-        <div class="music-sub">
-          <span id="musicTime">0:00</span> / <span id="musicDur">0:00</span>
-          <span class="sep">·</span>
-          <span id="musicSub">Папка: <code>music/</code></span>
-        </div>
-        <input class="music-progress" id="musicProgress" type="range" min="0" max="1000" step="1" value="0" title="Перемотка">
       </div>
-      <select class="music-select" id="musicSelect" title="Выбор трека"></select>
-      <input class="music-vol" id="musicVol" type="range" min="0" max="1" step="0.01" value="0.25" title="Громкость музыки">
+    </div>
+    <div class="music-more" id="musicMore">
+      <div class="music-controls">
+        <button type="button" class="music-btn" id="musicPrev" title="Предыдущий">⟨⟨</button>
+        <button type="button" class="music-btn" id="musicPlay" title="Play/Pause">▶</button>
+        <button type="button" class="music-btn" id="musicNext" title="Следующий">⟩⟩</button>
+        <button type="button" class="music-btn" id="musicLoop" title="Зациклить трек">⟲</button>
+        <input class="music-vol" id="musicVol" type="range" min="0" max="1" step="0.01" value="0.25" title="Громкость музыки">
+      </div>
+      <div class="music-sub">
+        <span id="musicTime">0:00</span> / <span id="musicDur">0:00</span>
+        <span class="sep">·</span>
+        <span id="musicSub">music/</span>
+      </div>
+      <input class="music-progress" id="musicProgress" type="range" min="0" max="1000" step="1" value="0" title="Перемотка">
+      <div class="music-more-row">
+        <select class="music-select" id="musicSelect" title="Выбор трека"></select>
+      </div>
     </div>
     <audio id="bgm" preload="metadata"></audio>
   </div>
