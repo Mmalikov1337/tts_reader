@@ -14,6 +14,7 @@ import argparse
 import json
 import mimetypes
 import re
+import shutil
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -444,6 +445,76 @@ def create_app(args: argparse.Namespace) -> Flask:
     @app.get("/audiobooks")
     def audiobooks():
         return render_template("audiobooks.html", title="Аудиокниги", books=_list_books())
+
+    @app.post("/audiobooks/clear_cache")
+    def audiobooks_clear_cache():
+        # Clear all audiobook audio caches across all books (books/*/audio_cache).
+        removed = 0
+        failed = 0
+        for d in books_dir.glob("*"):
+            if not d.is_dir():
+                continue
+            cache_dir = d / "audio_cache"
+            if not cache_dir.exists() or not cache_dir.is_dir():
+                continue
+            try:
+                shutil.rmtree(cache_dir)
+                removed += 1
+            except Exception:
+                failed += 1
+        if removed == 0 and failed == 0:
+            flash("Кэш аудио уже пуст.", "ok")
+        elif failed:
+            flash(f"Кэш очищен частично: удалено {removed}, ошибок {failed}.", "err")
+        else:
+            flash(f"Кэш аудио очищен для книг: {removed}.", "ok")
+        return redirect(url_for("audiobooks"))
+
+    @app.post("/audiobook/<book_id>/clear_cache")
+    def audiobook_clear_cache(book_id: str):
+        # Clear generated audio chunks only (keeps the uploaded book + metadata).
+        cache_dir = _book_dir(book_id) / "audio_cache"
+        if cache_dir.exists() and cache_dir.is_dir():
+            try:
+                shutil.rmtree(cache_dir)
+                flash("Кэш аудио очищен.", "ok")
+            except Exception as e:
+                flash(f"Не удалось очистить кэш: {e}", "err")
+        else:
+            flash("Кэш аудио уже пуст.", "ok")
+        return redirect(url_for("audiobook_view", book_id=book_id))
+
+    @app.post("/audiobook/<book_id>/delete")
+    def audiobook_delete(book_id: str):
+        # Delete the whole book directory (uploaded file, metadata, audio cache).
+        bdir = books_dir / book_id
+        if bdir.exists() and bdir.is_dir():
+            try:
+                shutil.rmtree(bdir)
+                flash("Книга удалена.", "ok")
+            except Exception as e:
+                flash(f"Не удалось удалить книгу: {e}", "err")
+        else:
+            flash("Книга не найдена.", "err")
+        return redirect(url_for("audiobooks"))
+
+    @app.get("/audiobook/<book_id>/file")
+    def audiobook_file(book_id: str):
+        # Serve the originally uploaded book file (epub/fb2/pdf) in-browser (new tab).
+        bdir = books_dir / book_id
+        if not bdir.exists() or not bdir.is_dir():
+            return Response("Not found", status=404)
+        matches = list(bdir.glob("book.*"))
+        if not matches:
+            return Response("Not found", status=404)
+        raw_path = matches[0]
+        ext = raw_path.suffix.lower()
+        mime = {
+            ".pdf": "application/pdf",
+            ".epub": "application/epub+zip",
+            ".fb2": "application/xml",
+        }.get(ext, mimetypes.guess_type(raw_path.name)[0] or "application/octet-stream")
+        return send_file(raw_path, mimetype=mime, as_attachment=False, download_name=raw_path.name)
 
     @app.post("/audiobooks/upload")
     def audiobooks_upload():

@@ -16,6 +16,15 @@
       </div>
     </form>
 
+    <div class="actions" style="margin-top: 10px;">
+      <form action="{{ url_for('audiobooks_clear_cache') }}" method="post" style="display:inline;">
+        <button type="submit" class="secondary smallbtn"
+                data-confirm="Очистить весь кэш аудио для ВСЕХ книг? (все WAV чанки будут пересоздаваться при прослушивании)"
+                data-confirm-title="Полная очистка кэша"
+                data-confirm-ok="Да, очистить">Очистить весь кэш</button>
+      </form>
+    </div>
+
     <div class="list">
       <div class="small">Книги:</div>
       {% if books %}
@@ -27,6 +36,13 @@
             </div>
             <div class="book-actions">
               <a href="{{ url_for('audiobook_view', book_id=b.id) }}">Открыть</a>
+              <a class="smallbtn secondarylink" href="{{ url_for('audiobook_file', book_id=b.id) }}" target="_blank" rel="noopener">Файл</a>
+              <form action="{{ url_for('audiobook_clear_cache', book_id=b.id) }}" method="post" style="display:inline;">
+                <button type="submit" class="secondary smallbtn" data-confirm="Очистить кэш аудио для этой книги? (WAV чанки будут пересозданы при прослушивании)" data-confirm-title="Очистка кэша">Очистить кэш</button>
+              </form>
+              <form action="{{ url_for('audiobook_delete', book_id=b.id) }}" method="post" style="display:inline;">
+                <button type="submit" class="danger smallbtn" data-confirm="Удалить книгу полностью? (файл + метаданные + кэш)" data-confirm-title="Удаление книги" data-confirm-ok="Да, удалить">Удалить</button>
+              </form>
             </div>
           </div>
         {% endfor %}

@@ -142,6 +142,60 @@ button.secondary { background: var(--btn-muted-bg); color: var(--btn-muted-fg); 
 .book-actions { display:flex; align-items:center; }
 .book-actions a { text-decoration: none; color: var(--link); font-weight: 700; }
 .book-actions a:hover { text-decoration: underline; }
+.book-actions form { margin-left: 8px; }
+.smallbtn { padding: 7px 10px; font-size: 12px; border-radius: 10px; }
+/* Link styled like a small button (for "open file") */
+.secondarylink {
+  display: inline-block;
+  border: 1px solid var(--border);
+  background: var(--btn-muted-bg);
+  color: var(--btn-muted-fg);
+  text-decoration: none;
+  line-height: 1.2;
+}
+.secondarylink:hover { text-decoration: none; filter: brightness(1.02); }
+button.danger {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.32);
+  color: var(--danger);
+}
+html[data-theme="dark"] button.danger {
+  background: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.28);
+  color: var(--danger);
+}
+
+/* Confirm modal */
+.confirm-modal { position: fixed; inset: 0; display: none; z-index: 2000; }
+.confirm-modal.open { display: block; }
+.cmodal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.45);
+  backdrop-filter: blur(6px);
+}
+.cmodal {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 24px 70px rgba(0,0,0,0.35), var(--shadow-2);
+  padding: 14px 14px 12px;
+  animation: cmodal_pop 140ms ease-out;
+}
+@keyframes cmodal_pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.985); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.cmodal-head { display:flex; align-items:center; justify-content:space-between; gap: 12px; }
+.cmodal-title { font-weight: 900; letter-spacing: -0.01em; }
+.cmodal-body { margin-top: 10px; color: var(--muted); white-space: pre-wrap; }
+.cmodal-actions { display:flex; justify-content:flex-end; gap: 10px; margin-top: 14px; }
+html[data-theme="dark"] .cmodal-backdrop { background: rgba(2, 6, 23, 0.62); }
 
 /* Book view */
 .progress { font-size: 12px; color: var(--muted); margin-top: 8px; }

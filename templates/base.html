@@ -16,6 +16,7 @@
     })();
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='confirm_modal.js', v='2') }}"></script>
   <script defer src="{{ url_for('static', filename='music.js') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -74,6 +75,21 @@
       </div>
     </div>
     <audio id="bgm" preload="metadata"></audio>
+  </div>
+
+  <!-- Global confirm modal (replaces window.confirm) -->
+  <div class="confirm-modal" id="confirmModal" aria-hidden="true">
+    <div class="cmodal-backdrop"></div>
+    <div class="cmodal" role="dialog" aria-modal="true" aria-labelledby="cmodalTitle" aria-describedby="cmodalMsg">
+      <div class="cmodal-head">
+        <div class="cmodal-title" id="cmodalTitle">Подтвердите действие</div>
+      </div>
+      <div class="cmodal-body" id="cmodalMsg">Вы уверены?</div>
+      <div class="cmodal-actions">
+        <button type="button" class="secondary" id="cmodalCancel">Отмена</button>
+        <button type="button" class="danger" id="cmodalOk">Да, продолжить</button>
+      </div>
+    </div>
   </div>
 
   <script>
