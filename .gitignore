@@ -18,6 +18,12 @@ logs/
 web_outputs/
 *.wav
 
+# Audiobooks storage (uploaded books + extracted text + audio cache)
+books/
+*.epub
+*.fb2
+*.pdf
+
 # Jupyter
 .ipynb_checkpoints/
 
