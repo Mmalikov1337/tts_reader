@@ -123,8 +123,7 @@ sectionEl?.addEventListener('change', async () => {
   if (s) await loadSectionText(s.idx, start);
 });
 
-qs('vol').addEventListener('input', () => { player.volume = parseFloat(qs('vol').value); });
-player.volume = parseFloat(qs('vol').value);
+// Volume is controlled by the browser's native audio controls.
 
 async function playChunk(chunk) {
   const blobUrl = await fetchChunkWav(chunk);

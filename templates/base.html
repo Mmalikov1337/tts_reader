@@ -4,6 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ title or "Silero TTS" }}</title>
+  <script>
+    // Set theme before first paint to avoid flash.
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved || (prefersDark ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% block extra_head %}{% endblock %}
 </head>
@@ -15,6 +26,8 @@
         <a href="{{ url_for('index') }}">TTS</a>
         <span class="sep">·</span>
         <a href="{{ url_for('audiobooks') }}">Аудиокниги</a>
+        <span class="sep">·</span>
+        <button type="button" class="icon-btn" id="themeToggle" title="Переключить тему">Тема</button>
       </div>
     </div>
 
@@ -30,6 +43,25 @@
 
     {% block content %}{% endblock %}
   </div>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      if (!btn) return;
+      function currentTheme() { return document.documentElement.dataset.theme || 'light'; }
+      function setTheme(t) {
+        document.documentElement.dataset.theme = t;
+        try { localStorage.setItem('theme', t); } catch (e) {}
+        btn.textContent = (t === 'dark') ? '🌙' : '☀';
+      }
+      // Init icon
+      setTheme(currentTheme());
+      btn.addEventListener('click', function () {
+        var next = currentTheme() === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+      });
+    })();
+  </script>
 </body>
 </html>
 

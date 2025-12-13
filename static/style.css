@@ -1,47 +1,164 @@
-body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
-.wrap { max-width: 980px; margin: 0 auto; }
-.top { display:flex; justify-content:space-between; align-items:baseline; gap: 12px; margin-bottom: 10px; }
-.brand { font-weight: 700; font-size: 18px; }
-.nav a { color: #111827; text-decoration: none; }
-.nav a:hover { text-decoration: underline; }
-.sep { color: #9ca3af; margin: 0 6px; }
-.h1 { margin: 10px 0 10px; font-size: 24px; }
-.muted { color: #555; margin: 6px 0 16px; }
-.card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; background: #fff; }
+/* Theme tokens */
+:root {
+  --bg: #0b1020;
+  --fg: #0f172a;
+  --muted: #475569;
+  --card: rgba(255, 255, 255, 0.78);
+  --card-solid: #ffffff;
+  --border: rgba(15, 23, 42, 0.12);
+  --shadow: 0 10px 30px rgba(2, 6, 23, 0.08);
+  --shadow-2: 0 1px 0 rgba(2, 6, 23, 0.06);
+  --accent: #4f46e5;
+  --accent-2: #22c55e;
+  --danger: #ef4444;
+  --input-bg: rgba(255, 255, 255, 0.9);
+  --ring: 0 0 0 4px rgba(79, 70, 229, 0.18);
+  --link: #2563eb;
+  --link-hover: #1d4ed8;
+  --btn-bg: #111827;
+  --btn-fg: #ffffff;
+  --btn-muted-bg: rgba(15, 23, 42, 0.08);
+  --btn-muted-fg: #111827;
+  --grad: radial-gradient(1200px 600px at 10% -10%, rgba(79, 70, 229, 0.22), transparent 60%),
+          radial-gradient(900px 600px at 90% 0%, rgba(34, 197, 94, 0.18), transparent 55%),
+          linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
+}
 
-label { display: block; font-size: 12px; color: #333; margin: 0 0 6px; }
+html[data-theme="dark"] {
+  --bg: #0b1020;
+  --fg: #e5e7eb;
+  --muted: rgba(229, 231, 235, 0.72);
+  --card: rgba(17, 24, 39, 0.72);
+  --card-solid: #0f172a;
+  --border: rgba(148, 163, 184, 0.18);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.05);
+  --accent: #818cf8;
+  --accent-2: #34d399;
+  --danger: #f87171;
+  --input-bg: rgba(15, 23, 42, 0.65);
+  --ring: 0 0 0 4px rgba(129, 140, 248, 0.22);
+  --link: #93c5fd;
+  --link-hover: #bfdbfe;
+  --btn-bg: rgba(129, 140, 248, 0.18);
+  --btn-fg: #e5e7eb;
+  --btn-muted-bg: rgba(148, 163, 184, 0.12);
+  --btn-muted-fg: #e5e7eb;
+  --grad: radial-gradient(1200px 600px at 10% -10%, rgba(129, 140, 248, 0.18), transparent 60%),
+          radial-gradient(900px 600px at 90% 0%, rgba(52, 211, 153, 0.12), transparent 55%),
+          linear-gradient(180deg, #0b1020 0%, #0b1020 100%);
+}
+
+html, body { height: 100%; }
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  margin: 24px;
+  color: var(--fg);
+  background: var(--grad);
+}
+
+.wrap { max-width: 980px; margin: 0 auto; }
+.top {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.brand {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-size: 18px;
+}
+.nav { display:flex; align-items:center; gap: 8px; }
+.nav a { color: var(--link); text-decoration: none; font-weight: 600; }
+.nav a:hover { color: var(--link-hover); text-decoration: underline; }
+.sep { color: rgba(148, 163, 184, 0.8); margin: 0 2px; }
+.h1 { margin: 10px 0 10px; font-size: 24px; letter-spacing: -0.01em; }
+.muted { color: var(--muted); margin: 6px 0 16px; }
+.card {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--card);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow), var(--shadow-2);
+}
+
+label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 input[type="text"], input[type="number"], select, textarea {
-  width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #ccc; border-radius: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   font-size: 14px;
+  color: var(--fg);
+  background: var(--input-bg);
+  outline: none;
 }
 textarea { min-height: 140px; resize: vertical; }
 .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
 .actions { display:flex; gap: 12px; align-items:center; margin-top: 12px; flex-wrap: wrap; }
-button { padding: 10px 14px; border: 0; border-radius: 10px; cursor: pointer; background: #111827; color: #fff; font-size: 14px; }
-button.secondary { background: #e5e7eb; color: #111827; }
-.small { font-size: 12px; color: #555; }
+input:focus, textarea:focus, select:focus { box-shadow: var(--ring); border-color: rgba(79, 70, 229, 0.45); }
+
+button {
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform 0.05s ease, filter 0.15s ease, border-color 0.15s ease;
+}
+button:hover { filter: brightness(1.03); }
+button:active { transform: translateY(1px); }
+button.secondary { background: var(--btn-muted-bg); color: var(--btn-muted-fg); border-color: var(--border); }
+.icon-btn {
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: var(--btn-muted-bg);
+  color: var(--btn-muted-fg);
+  border: 1px solid var(--border);
+  font-weight: 800;
+  min-width: 42px;
+}
+.small { font-size: 12px; color: var(--muted); }
 .file { font-size: 13px; }
-.hr { height: 1px; background: #eee; margin: 16px 0; }
+.hr { height: 1px; background: rgba(148, 163, 184, 0.18); margin: 16px 0; }
 
 .messages { margin: 10px 0 14px; display: grid; gap: 8px; }
-.err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; padding: 10px; border-radius: 10px; }
-.ok { color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 10px; border-radius: 10px; }
+.err { color: var(--danger); background: rgba(239, 68, 68, 0.10); border: 1px solid rgba(239, 68, 68, 0.25); padding: 10px; border-radius: 12px; }
+.ok { color: var(--accent-2); background: rgba(34, 197, 94, 0.10); border: 1px solid rgba(34, 197, 94, 0.25); padding: 10px; border-radius: 12px; }
 
 .out { margin-top: 14px; }
 
 /* Audiobooks list */
 .list { margin-top: 14px; }
-.book { display:flex; justify-content:space-between; gap: 12px; padding: 10px; border: 1px solid #eee; border-radius: 10px; margin: 8px 0; }
+.book { display:flex; justify-content:space-between; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; margin: 8px 0; background: rgba(255,255,255,0.45); }
 .book-actions { display:flex; align-items:center; }
-.book-actions a { text-decoration: none; }
+.book-actions a { text-decoration: none; color: var(--link); font-weight: 700; }
+.book-actions a:hover { text-decoration: underline; }
 
 /* Book view */
-.progress { font-size: 12px; color: #333; margin-top: 8px; }
-.textwrap { margin-top: 14px; border: 1px solid #eee; border-radius: 10px; padding: 10px; max-height: 55vh; overflow: auto; background: #fff; }
+.progress { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.textwrap { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; max-height: 55vh; overflow: auto; background: rgba(255,255,255,0.55); }
 .chunk { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-.chunk:hover { background: #f3f4f6; }
-.chunk.active { background: #dbeafe; outline: 1px solid #93c5fd; }
-.chunk .meta { font-size: 11px; color: #6b7280; margin-bottom: 4px; }
-.preview { margin-top: 12px; padding: 10px; border: 1px solid #eee; border-radius: 10px; background: #fafafa; white-space: pre-wrap; }
+.chunk:hover { background: rgba(15, 23, 42, 0.06); }
+.chunk.active { background: rgba(37, 99, 235, 0.16); outline: 1px solid rgba(37, 99, 235, 0.35); }
+.chunk .meta { font-size: 11px; color: rgba(100, 116, 139, 1); margin-bottom: 4px; }
+.preview { margin-top: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.45); white-space: pre-wrap; }
+
+/* Dark theme fixes for legacy hardcoded colors */
+html[data-theme="dark"] .book { border-color: var(--border); background: rgba(15, 23, 42, 0.35); }
+html[data-theme="dark"] .textwrap { border-color: var(--border); background: rgba(15, 23, 42, 0.40); }
+html[data-theme="dark"] .chunk:hover { background: rgba(148, 163, 184, 0.10); }
+html[data-theme="dark"] .chunk.active { background: rgba(129, 140, 248, 0.22); outline-color: rgba(129, 140, 248, 0.45); }
+html[data-theme="dark"] .preview { border-color: var(--border); background: rgba(2, 6, 23, 0.35); }
+
+/* Make audio controls blend better in dark mode */
+audio { filter: saturate(0.95); }
 
 
