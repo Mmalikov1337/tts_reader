@@ -17,6 +17,25 @@ pip install -r requirements.txt
 
 Примечание: для **последних** RU-моделей Silero (линейка `v5_*`) требуются дополнительные зависимости `numpy` и `scipy` — они уже включены в `requirements.txt`.
 
+### CUDA / GPU на Windows (рекомендуется)
+
+Чтобы точно работал `device=cuda`, используйте Python **3.12** и отдельное venv:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python -m pip install -U pip
+.\.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu121
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -c "import torch; print(torch.version.cuda); print(torch.cuda.is_available())"
+```
+
+Запуск CLI / WEB через venv:
+
+```powershell
+.\.venv\Scripts\python tts.py --device cuda --text "Привет мир" --voice aidar --out output.wav
+.\.venv\Scripts\python web.py --device cuda
+```
+
 ### Запуск
 
 - **Из строки**:
@@ -48,6 +67,26 @@ python web.py
 Откройте в браузере: `http://127.0.0.1:5000`
 
 В веб-форме можно выбрать **голос**, **скорость**, **sample rate**, **device (cpu/cuda)** и **имя выходного WAV**.
+
+### Быстрый запуск через .bat (Windows)
+
+- `run_web.bat` — поднимет/обновит `.venv` на Python 3.12, поставит CUDA PyTorch и запустит веб:
+
+```bat
+run_web.bat
+```
+
+- Принудительно CPU:
+
+```bat
+run_web.bat cpu
+```
+
+- `run_tts.bat` — запуск CLI через `.venv`:
+
+```bat
+run_tts.bat --text "Привет мир" --voice aidar --device cuda --out output.wav
+```
 
 ### Параметры
 

@@ -23,6 +23,8 @@ import warnings
 
 # Torch may emit a noisy warning if NumPy isn't installed; it is not required for this script.
 warnings.filterwarnings("ignore", message=r"Failed to initialize NumPy:.*", category=UserWarning)
+# Torch may emit a noisy deprecation warning from torch.package when loading packaged models.
+warnings.filterwarnings("ignore", message=r"TypedStorage is deprecated\..*", category=UserWarning)
 
 import torch
 
