@@ -148,7 +148,17 @@ button.secondary { background: var(--btn-muted-bg); color: var(--btn-muted-fg); 
 .chunk { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 .chunk:hover { background: rgba(15, 23, 42, 0.06); }
 .chunk.active { background: rgba(37, 99, 235, 0.16); outline: 1px solid rgba(37, 99, 235, 0.35); }
-.chunk .meta { font-size: 11px; color: rgba(100, 116, 139, 1); margin-bottom: 4px; }
+.chunk .meta { font-size: 11px; color: rgba(100, 116, 139, 1); margin-bottom: 4px; display:flex; align-items:center; gap: 8px; }
+.dot { width: 10px; height: 10px; border-radius: 999px; display:inline-block; border: 1px solid rgba(148,163,184,0.35); }
+.dot.gray { background: rgba(148,163,184,0.45); }
+.dot.green { background: rgba(34,197,94,0.80); border-color: rgba(34,197,94,0.45); }
+.dot.yellow { background: rgba(250,204,21,0.85); border-color: rgba(250,204,21,0.55); }
+@keyframes pulse {
+  0% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.9; }
+}
+.dot.yellow { animation: pulse 1.0s ease-in-out infinite; }
 .preview { margin-top: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.45); white-space: pre-wrap; }
 
 /* Dark theme fixes for legacy hardcoded colors */

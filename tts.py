@@ -56,6 +56,55 @@ class _TeeTextIO(io.TextIOBase):
                 pass
 
 
+class SileroTTSAdapter(torch.nn.Module):
+    """
+    Unifies different silero-models return formats into a single interface:
+      - apply_tts(text=..., speaker=..., sample_rate=..., speed=?, put_accent=?, put_yo=?)
+      - speakers: list[str]
+      - to(device): works even if underlying .to() is in-place and returns None
+    """
+
+    def __init__(
+        self,
+        model: torch.nn.Module,
+        speakers: Optional[list[str]] = None,
+        symbols: Optional[str] = None,
+        sample_rate_default: Optional[int] = None,
+        apply_tts_fn=None,
+    ):
+        super().__init__()
+        self.model = model
+        self.speakers = speakers or []
+        self._symbols = symbols
+        self._sr_default = sample_rate_default
+        self._apply_tts_fn = apply_tts_fn
+
+    def to(self, *args, **kwargs):  # noqa: A003
+        try:
+            res = self.model.to(*args, **kwargs)
+            # Some packaged models do in-place .to() and return None.
+            if res is not None:
+                self.model = res
+        except Exception:
+            pass
+        return self
+
+    def apply_tts(self, **kwargs) -> torch.Tensor:
+        # Preferred path: packaged models expose apply_tts directly.
+        if hasattr(self.model, "apply_tts"):
+            return self.model.apply_tts(**kwargs)
+
+        # Fallback path: older JIT models return apply_tts util function + symbols.
+        if self._apply_tts_fn is None or self._symbols is None:
+            raise RuntimeError("This Silero model does not support apply_tts in this app.")
+
+        text = kwargs.get("text", "")
+        sr = int(kwargs.get("sample_rate") or (self._sr_default or 16000))
+        device = next(self.model.parameters()).device if hasattr(self.model, "parameters") else torch.device("cpu")
+        audios = self._apply_tts_fn([str(text)], self.model, sr, self._symbols, device)
+        return audios[0]
+
+
 def _torch_hub_load(**kwargs):
     """
     torch.hub.load wrapper that stays compatible across torch versions.
@@ -83,16 +132,20 @@ def _torch_hub_load(**kwargs):
 def _load_silero_tts(
     language: str = "ru",
     repo_or_dir: Union[str, Path] = "snakers4/silero-models",
+    speaker: str = "",
+    prefer_speakers: Optional[list[str]] = None,
 ) -> Tuple[torch.nn.Module, str]:
     """
     Loads the latest available Silero TTS model for the given language.
 
     We try newer model ids first and fall back if the repo version differs.
     """
-    candidates = {
-        "ru": ["v5_ru", "v4_ru", "v3_ru"],
-        # keep structure extensible; the task requires RU specifically
-    }.get(language, [])
+    if speaker:
+        candidates = [speaker]
+    else:
+        candidates = (prefer_speakers or []) + {
+            "ru": ["v5_ru", "v5_1_ru", "v4_ru", "v3_1_ru", "ru_v3"],
+        }.get(language, [])
 
     last_err: Optional[BaseException] = None
     for speaker_model in candidates:
@@ -103,9 +156,27 @@ def _load_silero_tts(
                 language=language,
                 speaker=speaker_model,
             )
-            # torch.hub.load(...) may return either `model` or `(model, something_else)`
-            model = loaded[0] if isinstance(loaded, (tuple, list)) else loaded
-            return model, speaker_model
+            # torch.hub.load(...) may return:
+            # - model
+            # - (model, example_text)
+            # - (model, symbols, sample_rate, example_text, apply_tts_fn) for older JIT models
+            model_obj = loaded
+            if isinstance(loaded, (tuple, list)):
+                if len(loaded) >= 5 and callable(loaded[-1]):
+                    model, symbols, sr, _example, apply_tts_fn = loaded[0], loaded[1], loaded[2], loaded[3], loaded[4]
+                    adapter = SileroTTSAdapter(model=model, speakers=[speaker_model], symbols=str(symbols), sample_rate_default=int(sr), apply_tts_fn=apply_tts_fn)
+                    return adapter, speaker_model
+                if len(loaded) == 2:
+                    model, meta = loaded[0], loaded[1]
+                    # Some packaged models return (model, example_text). multi_v2 returns (model, speakers_list).
+                    speakers_from_model = list(_list_voices(model))
+                    speakers_list = [str(s) for s in meta] if isinstance(meta, (list, tuple)) else []
+                    speakers = speakers_from_model or speakers_list or _default_voices(language)
+                    adapter = SileroTTSAdapter(model=model, speakers=speakers)
+                    return adapter, speaker_model
+                model_obj = loaded[0]
+            adapter = SileroTTSAdapter(model=model_obj, speakers=list(_list_voices(model_obj)) or _default_voices(language))
+            return adapter, speaker_model
         except BaseException as e:
             last_err = e
 
@@ -200,6 +271,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
     p.add_argument("--out", type=str, default="output.wav", help="Output WAV path.")
     p.add_argument("--voice", type=str, default="eugene", help="Voice name (speaker).")
+    p.add_argument(
+        "--model",
+        type=str,
+        default="",
+        help="Silero speaker model key (e.g. v5_ru, v5_1_ru, v4_ru). Empty = auto (latest).",
+    )
     p.add_argument("--speed", type=float, default=1.0, help="Speech speed (1.0 = normal).")
     p.add_argument(
         "--sample-rate",
@@ -225,6 +302,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Directory to store run logs (stdout/stderr). Default: ./logs",
     )
     p.add_argument("--list-voices", action="store_true", help="Print available voices and exit.")
+    p.add_argument("--list-models", action="store_true", help="Print available model keys and exit.")
+    p.add_argument("--download-model", action="store_true", help="Download selected --model and exit.")
     p.add_argument(
         "--encoding",
         type=str,
@@ -267,7 +346,23 @@ def _main_inner(args, log_path: Path) -> int:
         if local_repo.exists() and local_repo.is_dir():
             repo_or_dir = local_repo
 
-    model, model_id = _load_silero_tts(language=args.language, repo_or_dir=repo_or_dir)
+    # List models if requested (best-effort from local models.yml)
+    if args.list_models:
+        models_yml = Path(repo_or_dir) / "models.yml" if isinstance(repo_or_dir, Path) else Path("silero-models/models.yml")
+        try:
+            import yaml
+
+            data = yaml.safe_load(models_yml.read_text(encoding="utf-8"))
+            keys = sorted((data.get("tts_models", {}).get(args.language, {}) or {}).keys())
+            print(f"Available models for language={args.language}:")
+            for k in keys:
+                print(f"  - {k}")
+            return 0
+        except Exception as e:
+            print(f"Failed to read models list: {e}", file=sys.stderr)
+            return 1
+
+    model, model_id = _load_silero_tts(language=args.language, repo_or_dir=repo_or_dir, speaker=args.model)
     device = args.device.lower().strip()
     if device == "cuda" and not torch.cuda.is_available():
         print("CUDA is not available; falling back to CPU.", file=sys.stderr)
@@ -281,6 +376,8 @@ def _main_inner(args, log_path: Path) -> int:
             model = model.to(device)
 
     voices = list(_list_voices(model))
+    if not voices and hasattr(model, "speakers"):
+        voices = [str(v) for v in getattr(model, "speakers", [])]
     if args.list_voices:
         print(f"Silero model: {model_id} (language={args.language})")
         if voices:
@@ -290,6 +387,11 @@ def _main_inner(args, log_path: Path) -> int:
         else:
             print("No voices list found on model (unexpected).")
         print(f"Log saved to: {log_path}")
+        return 0
+
+    if args.download_model:
+        # Loading already triggers download (weights cached); nothing else to do.
+        print(f"OK: model '{model_id}' is available (downloaded/cached).")
         return 0
 
     if not args.text and not args.text_file:

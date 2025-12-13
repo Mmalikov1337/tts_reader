@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1 class="h1">Модели Silero TTS</h1>
+  <p class="muted">Выберите модель и нажмите “Скачать”, чтобы заранее подтянуть веса в кэш.</p>
+
+  <div class="card">
+    <form action="{{ url_for('models_download') }}" method="post" class="row" style="grid-template-columns: 2fr 1fr;">
+      <div>
+        <label>Модель</label>
+        <select name="model">
+          {% for m in models %}
+            <option value="{{ m.key }}">{{ m.key }}</option>
+          {% endfor %}
+        </select>
+        <div class="small">Для RU чаще всего: <b>v5_ru</b>, <b>v5_1_ru</b>, <b>v4_ru</b>.</div>
+      </div>
+      <div style="display:flex; align-items:end;">
+        <button type="submit">Скачать</button>
+      </div>
+    </form>
+
+    <div class="hr"></div>
+
+    <div class="small">Доступные модели ({{ models|length }}):</div>
+    <div class="list">
+      {% for m in models %}
+        <div class="book">
+          <div>
+            <div><b>{{ m.key }}</b></div>
+            <div class="small">
+              {% if m.downloaded %}
+                <span style="color: var(--accent-2); font-weight: 700;">скачано</span>
+              {% else %}
+                <span style="color: var(--muted); font-weight: 700;">не скачано</span>
+              {% endif %}
+              {% if m.url %} • {{ m.url }}{% endif %}
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}
+
+

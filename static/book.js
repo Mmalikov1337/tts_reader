@@ -13,12 +13,25 @@ const statusEl = qs('status');
 const sectionEl = qs('section');
 const textwrapEl = qs('textwrap');
 const resultsEl = qs('results');
+const modelEl = qs('model');
 
 let currentChunk = 0;
 let playing = false;
 let prefetched = new Map(); // key -> blobUrl
 let sections = []; // {idx,title,start_chunk,end_chunk}
 let activeChunkEl = null;
+// statusKey -> Map(chunk -> 'gray'|'yellow'|'green')
+let statusByKey = new Map();
+
+function statusKey() {
+  return `${qs('model').value}|${qs('voice').value}|${qs('speed').value}|${qs('sr').value}|${qs('device').value}`;
+}
+
+function getStatusMap() {
+  const k = statusKey();
+  if (!statusByKey.has(k)) statusByKey.set(k, new Map());
+  return statusByKey.get(k);
+}
 
 function loadState() {
   if (!STATE_KEY) return null;
@@ -42,6 +55,7 @@ function saveState(patch) {
 
 function params() {
   return new URLSearchParams({
+    model: qs('model').value,
     voice: qs('voice').value,
     speed: qs('speed').value,
     sample_rate: qs('sr').value,
@@ -58,12 +72,18 @@ async function fetchJSON(url) {
 async function fetchChunkWav(chunk) {
   const key = `${chunk}|${params().toString()}`;
   if (prefetched.has(key)) return prefetched.get(key);
+  // Mark as in-progress
+  setDotState(chunk, 'yellow');
   const url = `/audiobook/${BOOK_ID}/chunk/${chunk}.wav?` + params().toString();
   const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  if (!resp.ok) {
+    setDotState(chunk, 'gray');
+    throw new Error(`HTTP ${resp.status}`);
+  }
   const blob = await resp.blob();
   const blobUrl = URL.createObjectURL(blob);
   prefetched.set(key, blobUrl);
+  setDotState(chunk, 'green');
   return blobUrl;
 }
 
@@ -105,12 +125,22 @@ function setActiveChunk(chunk) {
 async function loadSectionText(secIdx, highlightChunk=null) {
   const data = await fetchJSON(`/audiobook/${BOOK_ID}/section/${secIdx}/chunks`);
   const chunks = data.chunks || [];
+  // Load cached status from server for current params
+  let cached = [];
+  try {
+    const st = await fetchJSON(`/audiobook/${BOOK_ID}/section/${secIdx}/status?` + params().toString());
+    cached = st.cached || [];
+  } catch (e) {}
+  const sm = getStatusMap();
+  for (const c of cached) sm.set(c, 'green');
+
   textwrapEl.innerHTML = "";
   for (const c of chunks) {
     const div = document.createElement('div');
     div.className = 'chunk';
     div.dataset.chunk = String(c.chunk);
-    div.innerHTML = `<div class="meta">chunk ${c.chunk}</div>` + (c.text || "");
+    const state = sm.get(c.chunk) || 'gray';
+    div.innerHTML = `<div class="meta"><span class="dot ${state}" data-dot="${c.chunk}"></span><span>chunk ${c.chunk}</span></div>` + (c.text || "");
     div.onclick = async () => {
       const target = parseInt(div.dataset.chunk || "0", 10);
       qs('startChunk').value = target;
@@ -124,6 +154,15 @@ async function loadSectionText(secIdx, highlightChunk=null) {
     textwrapEl.appendChild(div);
   }
   if (highlightChunk !== null) setActiveChunk(highlightChunk);
+}
+
+function setDotState(chunk, state) {
+  const sm = getStatusMap();
+  sm.set(chunk, state);
+  const dot = document.querySelector(`.dot[data-dot='${chunk}']`);
+  if (!dot) return;
+  dot.classList.remove('gray', 'yellow', 'green');
+  dot.classList.add(state);
 }
 
 async function loadSections() {
@@ -158,6 +197,14 @@ sectionEl?.addEventListener('change', async () => {
       device: qs('device')?.value,
     });
   });
+});
+
+// Changing model requires reloading the page to refresh the available voices list.
+modelEl?.addEventListener('change', () => {
+  const m = modelEl.value;
+  const url = new URL(window.location.href);
+  url.searchParams.set('model', m);
+  window.location.href = url.toString();
 });
 
 async function playChunk(chunk) {

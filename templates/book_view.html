@@ -32,6 +32,14 @@
         <input type="number" id="startChunk" min="0" max="{{ book.chunks - 1 }}" value="0">
         <div class="small">Перемотка = клик по абзацу в тексте, или номер куска.</div>
       </div>
+    <div>
+      <label>Модель</label>
+      <select id="model">
+        {% for m in models %}
+          <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
+        {% endfor %}
+      </select>
+    </div>
       <div>
         <label>Голос</label>
         <select id="voice">

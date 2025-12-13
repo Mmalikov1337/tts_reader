@@ -24,6 +24,7 @@ from flask import Flask, Response, flash, redirect, render_template, request, se
 import torch
 
 import tts as tts_cli
+import yaml
 
 # Optional parsers (installed via requirements.txt)
 from bs4 import BeautifulSoup  # type: ignore
@@ -90,17 +91,70 @@ def create_app(args: argparse.Namespace) -> Flask:
     app.secret_key = "local-silero-tts"  # not a security boundary; local use
 
     repo_or_dir = _choose_repo(args.repo_dir)
-    base_model, model_id = tts_cli._load_silero_tts(language=args.language, repo_or_dir=repo_or_dir)  # noqa: SLF001
+    # Available models from models.yml (local clone preferred)
+    models_yml_path = Path(repo_or_dir) / "models.yml" if isinstance(repo_or_dir, Path) else Path("silero-models/models.yml")
+    models_yml = yaml.safe_load(models_yml_path.read_text(encoding="utf-8"))
+    lang_models = (models_yml.get("tts_models", {}).get(args.language, {}) or {})
+    available_models = sorted(lang_models.keys())
+    default_model = "v5_ru" if "v5_ru" in available_models else (available_models[0] if available_models else "")
 
-    # Cache separate model instances per device (cpu/cuda). CUDA is optional/lazy.
-    models: dict[str, torch.nn.Module] = {"cpu": base_model}
-    try:
-        if hasattr(models["cpu"], "to"):
-            # Some Silero packaged models do in-place `.to()` and return None.
-            models["cpu"].to("cpu")
-    except Exception:
-        pass
-    voices = _voices_for(models["cpu"], args.language)
+    # Map model key -> download url (package/jit) and expected cached filename
+    model_url: dict[str, str] = {}
+    model_file: dict[str, str] = {}
+    for k, v in lang_models.items():
+        latest = (v or {}).get("latest", {}) if isinstance(v, dict) else {}
+        url = latest.get("package") or latest.get("jit") or ""
+        if isinstance(url, str) and url:
+            model_url[k] = url
+            model_file[k] = Path(url).name
+
+    # Cache models by (model_key, device)
+    model_cache: dict[tuple[str, str], torch.nn.Module] = {}
+
+    def _get_model(model_key: str, device_req: str) -> tuple[torch.nn.Module, str, str]:
+        """
+        Returns (model, used_device, used_model_key).
+        """
+        mk = (model_key or default_model).strip()
+        if mk not in available_models:
+            mk = default_model
+
+        d = (device_req or "cpu").lower().strip()
+        if d == "gpu":
+            d = "cuda"
+        if d not in ("cpu", "cuda"):
+            d = "cpu"
+        if d == "cuda" and not torch.cuda.is_available():
+            d = "cpu"
+
+        key = (mk, d)
+        if key not in model_cache:
+            m, _mid = tts_cli._load_silero_tts(language=args.language, repo_or_dir=repo_or_dir, speaker=mk)  # noqa: SLF001
+            if hasattr(m, "to"):
+                m.to(d)
+            model_cache[key] = m
+        m = model_cache[key]
+        if m is None or not hasattr(m, "apply_tts"):
+            # Fallback to CPU cache
+            key2 = (mk, "cpu")
+            if key2 not in model_cache:
+                m2, _mid2 = tts_cli._load_silero_tts(language=args.language, repo_or_dir=repo_or_dir, speaker=mk)  # noqa: SLF001
+                if hasattr(m2, "to"):
+                    m2.to("cpu")
+                model_cache[key2] = m2
+            return model_cache[key2], "cpu", mk
+        return m, d, mk
+
+    def _voices_for_model(model_key: str) -> list[str]:
+        m, _d, _mk = _get_model(model_key, "cpu")
+        voices = getattr(m, "speakers", None)
+        if isinstance(voices, (list, tuple, set)):
+            return _voices_for(m, args.language)
+        # Adapter exposes speakers list
+        if hasattr(m, "speakers") and isinstance(getattr(m, "speakers"), list):
+            return _voices_for(m, args.language)
+        # Fallback
+        return _voices_for(m, args.language)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -295,49 +349,28 @@ def create_app(args: argparse.Namespace) -> Flask:
                 continue
         return res
 
-    def _get_model_for_device(requested: str) -> tuple[torch.nn.Module, str]:
-        d = (requested or "cpu").lower().strip()
-        # Allow "gpu" as alias for CUDA in the UI/form.
-        if d == "gpu":
-            d = "cuda"
-        if d not in ("cpu", "cuda"):
-            d = "cpu"
-        if d == "cuda" and not torch.cuda.is_available():
-            flash("CUDA/GPU недоступна в текущей установке PyTorch — использую CPU.", "err")
-            d = "cpu"
-        if d == "cpu":
-            return models["cpu"], "cpu"
-
-        if "cuda" not in models:
-            try:
-                m, _ = tts_cli._load_silero_tts(language=args.language, repo_or_dir=repo_or_dir)  # noqa: SLF001
-                if hasattr(m, "to"):
-                    m.to("cuda")
-                # Safety: ensure we got a usable model
-                if m is None or not hasattr(m, "apply_tts"):
-                    raise RuntimeError("CUDA model is not usable (apply_tts missing).")
-                models["cuda"] = m
-            except Exception as e:
-                flash(f"Не удалось включить CUDA — использую CPU: {e}", "err")
-                return models["cpu"], "cpu"
-        m = models.get("cuda")
-        if m is None or not hasattr(m, "apply_tts"):
-            flash("CUDA модель не готова — использую CPU.", "err")
-            return models["cpu"], "cpu"
-        return m, "cuda"
+    def _get_model_for_device(model_key: str, requested: str) -> tuple[torch.nn.Module, str, str]:
+        m, used_device, used_model_key = _get_model(model_key, requested)
+        if requested.lower().strip() in ("cuda", "gpu") and used_device == "cpu" and not torch.cuda.is_available():
+            flash("CUDA/GPU недоступна — использую CPU.", "err")
+        return m, used_device, used_model_key
 
     @app.get("/")
     def index():
+        model_key = (request.args.get("model") or default_model).strip()
+        voices = _voices_for_model(model_key)
+        model_id = model_key or default_model
         return render_template(
             "index.html",
             title="Silero TTS (локально, офлайн)",
             model_id=model_id,
-            device=default_device,
             repo_desc=repo_desc(),
             voices=voices,
+            models=available_models,
             sample_rates=sample_rates,
             devices=devices,
-            default_voice=voices[0],
+            default_model=model_id,
+            default_voice=voices[0] if voices else "eugene",
             default_speed="1.00",
             default_sr=default_sr,
             default_device=default_device,
@@ -345,6 +378,30 @@ def create_app(args: argparse.Namespace) -> Flask:
             default_text="Привет мир",
             output_url=None,
         )
+
+    @app.get("/models")
+    def models_page():
+        # show download status for package/jit files in local cache folder used by silero-models
+        cache_folder = (Path(repo_or_dir) / "src" / "silero" / "model") if isinstance(repo_or_dir, Path) else Path("silero-models/src/silero/model")
+        rows = []
+        for k in available_models:
+            fname = model_file.get(k, "")
+            downloaded = bool(fname and (cache_folder / fname).exists())
+            rows.append({"key": k, "url": model_url.get(k, ""), "downloaded": downloaded})
+        return render_template("models.html", title="Модели", models=rows)
+
+    @app.post("/models/download")
+    def models_download():
+        mk = (request.form.get("model") or default_model).strip()
+        if mk not in available_models:
+            flash("Неизвестная модель.", "err")
+            return redirect(url_for("models_page"))
+        try:
+            _get_model(mk, "cpu")  # triggers download into cache
+            flash(f"Скачано/готово: {mk}", "ok")
+        except Exception as e:
+            flash(f"Ошибка скачивания {mk}: {e}", "err")
+        return redirect(url_for("models_page"))
 
     @app.get("/music/tracks")
     def music_tracks():
@@ -432,11 +489,15 @@ def create_app(args: argparse.Namespace) -> Flask:
             return Response("Not found", status=404)
         flat, sec = _flatten_meta(meta)
         book = {"id": meta["id"], "title": meta.get("title", meta["id"]), "chunks": len(flat), "sections": len(sec)}
+        model_key = (request.args.get("model") or default_model).strip()
+        voices = _voices_for_model(model_key)
         return render_template(
             "book_view.html",
             title="Аудиокнига",
             book=book,
             voices=voices,
+            models=available_models,
+            default_model=model_key,
             devices=devices,
             default_device=default_device,
             sample_rates=sample_rates,
@@ -464,6 +525,53 @@ def create_app(args: argparse.Namespace) -> Flask:
         end = start + s["chunks"]
         chunks_out = [{"chunk": i, "text": flat[i]} for i in range(start, min(end, len(flat)))]
         return Response(json.dumps({"chunks": chunks_out}, ensure_ascii=False), mimetype="application/json")
+
+    def _audio_cache_path(book_id: str, model_key: str, chunk_idx: int, voice: str, sr: int, speed: float, device: str) -> Path:
+        cache_dir = _book_dir(book_id) / "audio_cache"
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        # Keep consistent with audiobook_chunk_wav naming (speed rounded to 2 decimals)
+        key = f"m{model_key}_chunk{chunk_idx}_v{voice}_sr{sr}_sp{speed:.2f}_d{device}.wav"
+        return cache_dir / key
+
+    @app.get("/audiobook/<book_id>/section/<int:sec_idx>/status")
+    def audiobook_section_status(book_id: str, sec_idx: int):
+        meta = _load_book_meta(book_id)
+        flat, sec = _flatten_meta(meta)
+        if sec_idx < 0 or sec_idx >= len(sec):
+            return Response("Not found", status=404)
+
+        model_key = (request.args.get("model") or default_model).strip()
+        voice = (request.args.get("voice") or voices[0]).strip()
+        # Use model-specific voices
+        mvoices = _voices_for_model(model_key)
+        if voice not in mvoices:
+            voice = mvoices[0] if mvoices else voice
+        try:
+            speed = float(request.args.get("speed") or 1.0)
+        except ValueError:
+            speed = 1.0
+        try:
+            sr = int(request.args.get("sample_rate") or 48000)
+        except ValueError:
+            sr = 48000
+        if sr not in sample_rates:
+            sr = 48000
+        device_req = (request.args.get("device") or default_device).strip().lower()
+        if device_req == "gpu":
+            device_req = "cuda"
+        if device_req not in ("cpu", "cuda"):
+            device_req = "cpu"
+        # If CUDA isn't available, cache file is generated under CPU key.
+        used_device = device_req if (device_req != "cuda" or torch.cuda.is_available()) else "cpu"
+
+        s = sec[sec_idx]
+        start = s["start_chunk"]
+        end = min(start + s["chunks"], len(flat))
+        cached = []
+        for i in range(start, end):
+            if _audio_cache_path(book_id, model_key, i, voice, sr, speed, used_device).exists():
+                cached.append(i)
+        return Response(json.dumps({"cached": cached}, ensure_ascii=False), mimetype="application/json")
 
     @app.get("/audiobook/<book_id>/search")
     def audiobook_search(book_id: str):
@@ -514,11 +622,13 @@ def create_app(args: argparse.Namespace) -> Flask:
         if chunk_idx < 0 or chunk_idx >= len(flat):
             return Response("Not found", status=404)
 
-        voice = (request.args.get("voice") or voices[0]).strip()
+        model_key = (request.args.get("model") or default_model).strip()
+        mvoices = _voices_for_model(model_key)
+        voice = (request.args.get("voice") or (mvoices[0] if mvoices else "eugene")).strip()
         device_req = (request.args.get("device") or default_device).strip()
-        model, used_device = _get_model_for_device(device_req)
-        if voice not in voices:
-            voice = voices[0]
+        model, used_device, used_model_key = _get_model_for_device(model_key, device_req)
+        if mvoices and voice not in mvoices:
+            voice = mvoices[0]
 
         try:
             speed = float(request.args.get("speed") or 1.0)
@@ -531,10 +641,7 @@ def create_app(args: argparse.Namespace) -> Flask:
         if sr not in sample_rates:
             sr = 48000
 
-        cache_dir = _book_dir(book_id) / "audio_cache"
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        key = f"chunk{chunk_idx}_v{voice}_sr{sr}_sp{speed:.2f}_d{used_device}.wav"
-        wav_path = cache_dir / key
+        wav_path = _audio_cache_path(book_id, used_model_key, chunk_idx, voice, sr, speed, used_device)
         if wav_path.exists():
             return send_file(wav_path, mimetype="audio/wav", as_attachment=False, download_name=wav_path.name)
 
@@ -570,14 +677,16 @@ def create_app(args: argparse.Namespace) -> Flask:
             flash("Введите текст или загрузите txt-файл.", "err")
             return redirect(url_for("index"))
 
+        model_key = (request.form.get("model") or default_model).strip()
         requested_device = (request.form.get("device") or default_device).strip()
-        model, used_device = _get_model_for_device(requested_device)
+        model, used_device, used_model_key = _get_model_for_device(model_key, requested_device)
         if model is None or not hasattr(model, "apply_tts"):
             flash("Внутренняя ошибка: модель не загружена. Попробуйте выбрать CPU.", "err")
             return redirect(url_for("index"))
 
-        voice = (request.form.get("voice") or voices[0]).strip()
-        if voice not in voices:
+        mvoices = _voices_for_model(used_model_key)
+        voice = (request.form.get("voice") or (mvoices[0] if mvoices else "eugene")).strip()
+        if mvoices and voice not in mvoices:
             flash("Неизвестный голос. Обновите страницу и выберите из списка.", "err")
             return redirect(url_for("index"))
 
@@ -625,12 +734,13 @@ def create_app(args: argparse.Namespace) -> Flask:
         return render_template(
             "index.html",
             title="Silero TTS (локально, офлайн)",
-            model_id=model_id,
-            device=used_device,
+            model_id=used_model_key,
             repo_desc=repo_desc(),
-            voices=voices,
+            voices=mvoices,
+            models=available_models,
             sample_rates=sample_rates,
             devices=devices,
+            default_model=used_model_key,
             default_voice=voice,
             default_speed=f"{speed:.2f}",
             default_sr=sr,

@@ -41,7 +41,7 @@ py -3.12 -m venv .venv
 - **Из строки**:
 
 ```bash
-python tts.py --text "Привет мир" --voice aidar --out output.wav
+python tts.py --text "Привет мир" --model v5_ru --voice eugene --out output.wav
 ```
 
 - **Из файла**:
@@ -56,6 +56,18 @@ python tts.py --text-file input.txt --voice kseniya --speed 1.1 --sample-rate 48
 python tts.py --list-voices
 ```
 
+- **Список доступных моделей**:
+
+```bash
+python tts.py --list-models
+```
+
+- **Скачать/подготовить модель заранее**:
+
+```bash
+python tts.py --model v5_1_ru --download-model
+```
+
 ### Веб-интерфейс (локально)
 
 Запуск:
@@ -67,6 +79,8 @@ python web.py
 Откройте в браузере: `http://127.0.0.1:5000`
 
 В веб-форме можно выбрать **голос**, **скорость**, **sample rate**, **device (cpu/cuda)** и **имя выходного WAV**.
+
+Также можно выбрать **модель** (например `v5_ru`, `v5_1_ru`, `v4_ru`) и перейти в раздел **“Модели”** для скачивания весов заранее.
 
 ### Аудиокниги (epub / fb2 / pdf)
 

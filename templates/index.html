@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-  <p class="muted">Модель: <b>{{ model_id }}</b> • device: <b>{{ device }}</b> • репозиторий: <b>{{ repo_desc }}</b></p>
+  <p class="muted">Модель: <b>{{ model_id }}</b> • репозиторий: <b>{{ repo_desc }}</b></p>
 
   <div class="card">
     <form action="{{ url_for('synthesize') }}" method="post" enctype="multipart/form-data">
@@ -11,6 +11,15 @@
       <div class="hr"></div>
 
       <div class="row">
+        <div>
+          <label>Модель</label>
+          <select name="model" id="modelSelect">
+            {% for m in models %}
+              <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+          </select>
+          <div class="small">Если сменили модель — страница перезагрузится, чтобы обновить список голосов.</div>
+        </div>
         <div>
           <label>Голос</label>
           <select name="voice">
@@ -24,6 +33,9 @@
           <input type="number" name="speed" step="0.05" value="{{ default_speed }}">
           <div class="small">Если модель не поддерживает speed, параметр будет проигнорирован.</div>
         </div>
+      </div>
+
+      <div class="row" style="margin-top: 12px;">
         <div>
           <label>Sample rate</label>
           <select name="sample_rate">
@@ -32,9 +44,6 @@
             {% endfor %}
           </select>
         </div>
-      </div>
-
-      <div class="row" style="margin-top: 12px;">
         <div>
           <label>Устройство</label>
           <select name="device">
@@ -72,6 +81,19 @@
       </div>
     {% endif %}
   </div>
+
+  <script>
+    (function () {
+      var sel = document.getElementById('modelSelect');
+      if (!sel) return;
+      sel.addEventListener('change', function () {
+        var m = sel.value;
+        var url = new URL(window.location.href);
+        url.searchParams.set('model', m);
+        window.location.href = url.toString();
+      });
+    })();
+  </script>
 {% endblock %}
 
 
