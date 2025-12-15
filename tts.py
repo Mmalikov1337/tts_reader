@@ -14,6 +14,7 @@ import argparse
 import contextlib
 import datetime as _dt
 import io
+import re
 import sys
 import wave
 from pathlib import Path
@@ -192,6 +193,58 @@ def _normalize_text(s: str) -> str:
     # Silero works best with normalized whitespace.
     return " ".join((s or "").strip().split())
 
+
+# Standalone integers (avoid matching inside words like "v5_1_ru").
+# NOTE: use single backslashes in a raw string, otherwise the regex matches literal "\d".
+_INT_RE = re.compile(r"(?<!\w)\d+(?!\w)")
+
+
+def normalize_numbers(text: str, language: str = "ru") -> str:
+    """
+    Replace standalone integers with their spoken form.
+
+    Why: many Silero TTS text-cleaning pipelines drop digits, producing silence for numbers.
+    Strategy:
+    - Prefer num2words (proper RU number words).
+    - If num2words isn't available (wrong env), fall back to digit-by-digit words.
+    """
+    if not text:
+        return text
+    if language != "ru":
+        return text
+
+    digit_map = {
+        "0": "ноль",
+        "1": "один",
+        "2": "два",
+        "3": "три",
+        "4": "четыре",
+        "5": "пять",
+        "6": "шесть",
+        "7": "семь",
+        "8": "восемь",
+        "9": "девять",
+    }
+
+    def digits_fallback(s: str) -> str:
+        return " ".join(digit_map.get(ch, ch) for ch in s)
+
+    try:
+        from num2words import num2words  # type: ignore
+    except Exception:
+        return _INT_RE.sub(lambda m: digits_fallback(m.group(0)), text)
+
+    def repl(m: re.Match) -> str:
+        s = m.group(0)
+        try:
+            # Avoid absurdly large expansions: read as digits.
+            if len(s) > 18:
+                return digits_fallback(s)
+            return num2words(int(s), lang="ru")
+        except Exception:
+            return digits_fallback(s)
+
+    return _INT_RE.sub(repl, text)
 
 def _read_text_from_file(path: Path, encoding: str = "utf-8") -> str:
     return path.read_text(encoding=encoding)
@@ -400,6 +453,7 @@ def _main_inner(args, log_path: Path) -> int:
         return 2
 
     text = args.text or _read_text_from_file(Path(args.text_file), encoding=args.encoding)
+    text = normalize_numbers(text, language=args.language)
     text = _normalize_text(text)
     if not text:
         print("Error: input text is empty.", file=sys.stderr)

@@ -200,9 +200,55 @@ def create_app(args: argparse.Namespace) -> Flask:
     def _book_meta_path(book_id: str) -> Path:
         return _book_dir(book_id) / "meta.json"
 
+    def _postprocess_book_meta(meta: dict) -> dict:
+        """
+        Normalizes book chunks for better TTS:
+        - numbers -> words (ru) to avoid digits being dropped by the model
+        - prefixes each section's first chunk with the section title (e.g. "Глава 12")
+        This is applied at read-time so existing uploaded books benefit immediately.
+        """
+        try:
+            sections = meta.get("sections", []) or []
+            if not isinstance(sections, list):
+                return meta
+            for s in sections:
+                if not isinstance(s, dict):
+                    continue
+                title = tts_cli._normalize_text(str(s.get("title", "") or ""))  # noqa: SLF001
+                title = tts_cli.normalize_numbers(title, language=args.language)
+                title = tts_cli._normalize_text(title)  # noqa: SLF001
+                s["title"] = title or s.get("title", "")
+
+                chunks = s.get("chunks", []) or []
+                if not isinstance(chunks, list):
+                    continue
+                new_chunks: list[str] = []
+                for c in chunks:
+                    txt = tts_cli._normalize_text(str(c or ""))  # noqa: SLF001
+                    txt = tts_cli.normalize_numbers(txt, language=args.language)
+                    txt = tts_cli._normalize_text(txt)  # noqa: SLF001
+                    if txt:
+                        new_chunks.append(txt)
+                if not new_chunks:
+                    s["chunks"] = []
+                    continue
+                # Ensure the chapter title is spoken: prefix into the first chunk if not already present.
+                if title:
+                    first = new_chunks[0]
+                    probe = first[:120].lower()
+                    if title.lower() not in probe:
+                        new_chunks[0] = f"{title}. {first}"
+                s["chunks"] = new_chunks
+            meta["sections"] = sections
+        except Exception:
+            # Best-effort: never fail book loading because of postprocessing.
+            return meta
+        return meta
+
     def _load_book_meta(book_id: str) -> dict:
         p = _book_meta_path(book_id)
-        return json.loads(p.read_text(encoding="utf-8"))
+        meta = json.loads(p.read_text(encoding="utf-8"))
+        return _postprocess_book_meta(meta)
 
     def _save_book_meta(book_id: str, meta: dict) -> None:
         p = _book_meta_path(book_id)
@@ -272,6 +318,14 @@ def create_app(args: argparse.Namespace) -> Flask:
             t = el.tag
             return isinstance(t, str) and t.endswith(name)
 
+        def _full_text(el) -> str:
+            # .text alone drops nested tags and tails; itertext() preserves full content.
+            try:
+                s = "".join(el.itertext())
+            except Exception:
+                s = (getattr(el, "text", "") or "")
+            return tts_cli._normalize_text(s)  # noqa: SLF001
+
         sections: list[dict] = []
         sec_idx = 0
         for sec in root.iter():
@@ -280,19 +334,31 @@ def create_app(args: argparse.Namespace) -> Flask:
             sec_idx += 1
             # title
             title = f"Раздел {sec_idx}"
+            title_node = None
             for tnode in sec:
                 if _tag_ends(tnode, "title"):
                     # title may have <p>
-                    title_txt = " ".join((p.text or "").strip() for p in tnode.iter() if _tag_ends(p, "p"))
+                    title_node = tnode
+                    title_txt = " ".join(_full_text(p) for p in tnode.iter() if _tag_ends(p, "p"))
                     title_txt = tts_cli._normalize_text(title_txt)  # noqa: SLF001
                     if title_txt:
                         title = title_txt
                     break
             # paragraphs
+            title_ps = set()
+            if title_node is not None:
+                for el in title_node.iter():
+                    if _tag_ends(el, "p"):
+                        title_ps.add(el)
             paras: list[str] = []
             for p in sec.iter():
-                if _tag_ends(p, "p") and p.text and p.text.strip():
-                    paras.append(p.text.strip())
+                if not _tag_ends(p, "p"):
+                    continue
+                if p in title_ps:
+                    continue
+                txt = _full_text(p)
+                if txt:
+                    paras.append(txt)
             text = "\n".join(paras)
             if tts_cli._normalize_text(text):  # noqa: SLF001
                 sections.append({"title": title, "text": text})
@@ -301,8 +367,10 @@ def create_app(args: argparse.Namespace) -> Flask:
             # Fallback: everything as one section
             texts: list[str] = []
             for el in root.iter():
-                if _tag_ends(el, "p") and el.text and el.text.strip():
-                    texts.append(el.text.strip())
+                if _tag_ends(el, "p"):
+                    txt = _full_text(el)
+                    if txt:
+                        texts.append(txt)
             sections = [{"title": "Книга", "text": "\n".join(texts)}]
         return sections
 
@@ -738,7 +806,8 @@ def create_app(args: argparse.Namespace) -> Flask:
         if wav_path.exists():
             return send_file(wav_path, mimetype="audio/wav", as_attachment=False, download_name=wav_path.name)
 
-        text = flat[chunk_idx]
+        text = tts_cli.normalize_numbers(flat[chunk_idx], language=args.language)
+        text = tts_cli._normalize_text(text)  # noqa: SLF001
         kwargs = dict(text=text, speaker=voice, sample_rate=sr, put_accent=True, put_yo=True)
         if tts_cli._supports_speed(model.apply_tts):  # noqa: SLF001
             kwargs["speed"] = speed
@@ -769,6 +838,8 @@ def create_app(args: argparse.Namespace) -> Flask:
         if not text:
             flash("Введите текст или загрузите txt-файл.", "err")
             return redirect(url_for("index"))
+        text = tts_cli.normalize_numbers(text, language=args.language)
+        text = tts_cli._normalize_text(text)  # noqa: SLF001
 
         model_key = (request.form.get("model") or default_model).strip()
         requested_device = (request.form.get("device") or default_device).strip()
