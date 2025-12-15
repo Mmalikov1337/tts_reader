@@ -193,6 +193,26 @@
     saveState({ vol: slider, vol_curve: 'sq' });
   });
 
+  // Allow adjusting music volume with mouse wheel when hovering the slider.
+  // This is much faster than dragging when you want fine tweaks.
+  vol.addEventListener('wheel', (e) => {
+    // Prevent page scroll while adjusting volume.
+    e.preventDefault();
+
+    // Natural direction: wheel up -> louder, wheel down -> quieter.
+    // deltaY > 0 means scrolling down.
+    const dir = e.deltaY > 0 ? -1 : 1;
+
+    // Use a small step; quadratic curve already gives more low-end precision.
+    const step = e.shiftKey ? 0.01 : 0.03;
+    const cur = clamp01(parseFloat(vol.value || String(VOL_DEFAULT_SLIDER)));
+    const next = clamp01(cur + dir * step);
+
+    vol.value = String(next);
+    applyVolumeFromSlider(next);
+    saveState({ vol: next, vol_curve: 'sq' });
+  }, { passive: false });
+
   // Progress / seeking
   prog.addEventListener('input', () => { isSeeking = true; });
   prog.addEventListener('change', () => {
