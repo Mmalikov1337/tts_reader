@@ -26,6 +26,30 @@
   let isSeeking = false;
   let loopOne = false;
 
+  // Volume tuning:
+  // - Default music volume should be quiet enough to sit under TTS.
+  // - Use a quadratic curve so the slider has more precision at low volumes.
+  // - Cap music max volume to avoid overpowering audiobook playback.
+  // Slider value is [0..1], actual audio.volume becomes slider^2 * VOL_MAX.
+  const VOL_MAX = 0.40; // at slider=1, audio.volume will be 0.40
+  const VOL_DEFAULT_SLIDER = 0.50; // ~0.10 actual volume with the cap
+  function clamp01(x) {
+    x = Number(x);
+    if (!Number.isFinite(x)) return 0;
+    return Math.max(0, Math.min(1, x));
+  }
+  function sliderToVolume(slider) {
+    const s = clamp01(slider);
+    return (s * s) * VOL_MAX;
+  }
+  function volumeToSlider(volume) {
+    const v = clamp01(volume);
+    return clamp01(Math.sqrt(v / VOL_MAX));
+  }
+  function applyVolumeFromSlider(slider) {
+    audio.volume = sliderToVolume(slider);
+  }
+
   function fmtTime(sec) {
     sec = Number.isFinite(sec) ? Math.max(0, sec) : 0;
     const m = Math.floor(sec / 60);
@@ -117,10 +141,15 @@
     setTrackByIndex(idx, false);
 
     // Restore volume + position
+    // Migration:
+    // - Old versions stored actual audio.volume in st.vol (linear).
+    // - New version stores slider position in st.vol with st.vol_curve === 'sq'.
+    let slider = VOL_DEFAULT_SLIDER;
     if (typeof st.vol === 'number') {
-      vol.value = String(Math.max(0, Math.min(1, st.vol)));
+      slider = st.vol_curve === 'sq' ? clamp01(st.vol) : volumeToSlider(st.vol);
     }
-    audio.volume = parseFloat(vol.value || '0.25');
+    vol.value = String(slider);
+    applyVolumeFromSlider(slider);
     loopOne = !!st.loop_one;
     audio.loop = loopOne;
     setLoopUI();
@@ -159,8 +188,9 @@
   sel.addEventListener('change', () => setTrackByIndex(parseInt(sel.value, 10), true));
 
   vol.addEventListener('input', () => {
-    audio.volume = parseFloat(vol.value || '0.25');
-    saveState({ vol: audio.volume });
+    const slider = clamp01(vol.value || VOL_DEFAULT_SLIDER);
+    applyVolumeFromSlider(slider);
+    saveState({ vol: slider, vol_curve: 'sq' });
   });
 
   // Progress / seeking

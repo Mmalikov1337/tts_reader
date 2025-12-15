@@ -17,7 +17,7 @@
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='confirm_modal.js', v='2') }}"></script>
-  <script defer src="{{ url_for('static', filename='music.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='music.js', v='3') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body>
@@ -62,7 +62,7 @@
         <button type="button" class="music-btn" id="musicPlay" title="Play/Pause">▶</button>
         <button type="button" class="music-btn" id="musicNext" title="Следующий">⟩⟩</button>
         <button type="button" class="music-btn" id="musicLoop" title="Зациклить трек">⟲</button>
-        <input class="music-vol" id="musicVol" type="range" min="0" max="1" step="0.01" value="0.25" title="Громкость музыки">
+        <input class="music-vol" id="musicVol" type="range" min="0" max="1" step="0.01" value="0.50" title="Громкость музыки">
       </div>
       <div class="music-sub">
         <span id="musicTime">0:00</span> / <span id="musicDur">0:00</span>
