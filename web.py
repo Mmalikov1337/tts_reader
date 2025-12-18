@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import re
 import shutil
 import uuid
@@ -96,6 +97,24 @@ def _voices_for(model, language: str) -> list[str]:
 def create_app(args: argparse.Namespace) -> Flask:
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.secret_key = "local-silero-tts"  # not a security boundary; local use
+
+    def _log_tts_kwargs(context: str, model_key: str, device: str, kwargs: dict) -> None:
+        """
+        Optional debug logging for what we send into model.apply_tts().
+        Enable with env var: TTS_LOG_KWARGS=1
+        """
+        if os.environ.get("TTS_LOG_KWARGS", "0").strip() != "1":
+            return
+        try:
+            safe = dict(kwargs or {})
+            t = safe.get("text", "")
+            if isinstance(t, str):
+                preview = t[:160].replace("\n", " ")
+                safe["text"] = f"<len={len(t)} preview={preview!r}>"
+            app.logger.info("apply_tts kwargs [%s] model=%s device=%s %s", context, model_key, device, safe)
+        except Exception:
+            # Best-effort only; never break synthesis due to logging.
+            return
 
     repo_or_dir = _choose_repo(args.repo_dir)
     # Available models from models.yml (local clone preferred)
@@ -702,9 +721,8 @@ def create_app(args: argparse.Namespace) -> Flask:
             return Response("Not found", status=404)
 
         model_key = (request.args.get("model") or default_model).strip()
-        voice = (request.args.get("voice") or voices[0]).strip()
-        # Use model-specific voices
         mvoices = _voices_for_model(model_key)
+        voice = (request.args.get("voice") or (mvoices[0] if mvoices else "eugene")).strip()
         if voice not in mvoices:
             voice = mvoices[0] if mvoices else voice
         try:
@@ -808,10 +826,20 @@ def create_app(args: argparse.Namespace) -> Flask:
 
         text = tts_cli.normalize_numbers(flat[chunk_idx], language=args.language)
         text = tts_cli._normalize_text(text)  # noqa: SLF001
-        kwargs = dict(text=text, speaker=voice, sample_rate=sr, put_accent=True, put_yo=True)
+        kwargs = dict(
+            text=text,
+            speaker=voice,
+            sample_rate=sr,
+            put_accent=True,
+            put_yo=True,
+            put_stress_homo=True,
+            put_yo_homo=True,
+        )
         if tts_cli._supports_speed(model.apply_tts):  # noqa: SLF001
             kwargs["speed"] = speed
         with torch.inference_mode():
+            kwargs = tts_cli._filter_apply_tts_kwargs(model.apply_tts, kwargs)  # noqa: SLF001
+            _log_tts_kwargs("audiobook_chunk", used_model_key, used_device, kwargs)
             audio = model.apply_tts(**kwargs).to(device="cpu")
         tts_cli._write_wav_int16(wav_path, audio, sample_rate=sr)  # noqa: SLF001
         return send_file(wav_path, mimetype="audio/wav", as_attachment=False, download_name=wav_path.name)
@@ -872,9 +900,13 @@ def create_app(args: argparse.Namespace) -> Flask:
             sample_rate=sr,
             put_accent=True,
             put_yo=True,
+            put_stress_homo=True,
+            put_yo_homo=True,
         )
         if tts_cli._supports_speed(model.apply_tts):  # noqa: SLF001
             kwargs["speed"] = speed
+        kwargs = tts_cli._filter_apply_tts_kwargs(model.apply_tts, kwargs)  # noqa: SLF001
+        _log_tts_kwargs("synthesize", used_model_key, used_device, kwargs)
 
         try:
             with torch.inference_mode():

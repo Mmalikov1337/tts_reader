@@ -14,6 +14,7 @@ import argparse
 import contextlib
 import datetime as _dt
 import io
+import os
 import re
 import sys
 import wave
@@ -60,7 +61,7 @@ class _TeeTextIO(io.TextIOBase):
 class SileroTTSAdapter(torch.nn.Module):
     """
     Unifies different silero-models return formats into a single interface:
-      - apply_tts(text=..., speaker=..., sample_rate=..., speed=?, put_accent=?, put_yo=?)
+      - apply_tts(text=..., speaker=..., sample_rate=..., speed=?, put_accent=?, put_yo=?, put_stress_homo=?, put_yo_homo=?)
       - speakers: list[str]
       - to(device): works even if underlying .to() is in-place and returns None
     """
@@ -295,6 +296,45 @@ def _supports_speed(apply_tts_fn) -> bool:
         return False
 
 
+def _filter_apply_tts_kwargs(apply_tts_fn, kwargs: dict) -> dict:
+    """
+    Silero model variants differ in supported apply_tts kwargs.
+    Filter out unsupported keys to avoid runtime TypeError.
+    """
+    if not kwargs:
+        return kwargs
+    try:
+        import inspect
+
+        sig = inspect.signature(apply_tts_fn)
+        params = sig.parameters
+        # If the function accepts **kwargs, keep everything.
+        for p in params.values():
+            if p.kind == inspect.Parameter.VAR_KEYWORD:
+                return kwargs
+        return {k: v for k, v in kwargs.items() if k in params}
+    except Exception:
+        return kwargs
+
+
+def _log_apply_tts_kwargs(where: str, kwargs: dict) -> None:
+    """
+    Optional debug logging for what we send into model.apply_tts().
+    Enable with env var: TTS_LOG_KWARGS=1
+    """
+    if os.environ.get("TTS_LOG_KWARGS", "0").strip() != "1":
+        return
+    try:
+        safe = dict(kwargs or {})
+        t = safe.get("text", "")
+        if isinstance(t, str):
+            preview = t[:160].replace("\n", " ")
+            safe["text"] = f"<len={len(t)} preview={preview!r}>"
+        print(f"apply_tts kwargs [{where}]: {safe}", file=sys.stderr)
+    except Exception:
+        return
+
+
 def _list_voices(model: torch.nn.Module) -> Iterable[str]:
     voices = getattr(model, "speakers", None)
     if voices is None:
@@ -473,6 +513,8 @@ def _main_inner(args, log_path: Path) -> int:
         sample_rate=int(args.sample_rate),
         put_accent=True,
         put_yo=True,
+        put_stress_homo=True,
+        put_yo_homo=True,
     )
     if _supports_speed(model.apply_tts):
         kwargs["speed"] = float(args.speed)
@@ -483,6 +525,8 @@ def _main_inner(args, log_path: Path) -> int:
         )
 
     with torch.inference_mode():
+        kwargs = _filter_apply_tts_kwargs(model.apply_tts, kwargs)
+        _log_apply_tts_kwargs("cli", kwargs)
         audio: torch.Tensor = model.apply_tts(**kwargs).to(device="cpu")
 
     out_path = Path(args.out)
